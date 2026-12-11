@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Memories" };
 
 async function Memories() {
   const user = await requireUser();
-  const pair = getPairState(user.id);
+  const pair = await getPairState(user.id);
   if (pair.status !== "paired") {
     return (
       <div className="py-16 text-center">
@@ -24,7 +24,7 @@ async function Memories() {
       </div>
     );
   }
-  const strips = listMemories(user.id);
+  const strips = await listMemories(user.id);
   return (
     <div>
       <Eyebrow>{strips.length === 1 ? "1 strip" : `${strips.length} strips`}</Eyebrow>

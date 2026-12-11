@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshApp, signUp, req, ORIGIN } from "./helpers";
 import { getAuth } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { q } from "@/lib/db";
 import { GET as pairGet } from "@/app/api/pair/route";
 import { POST as authPost } from "@/app/api/auth/[...all]/route";
 
@@ -24,7 +24,7 @@ describe("auth", () => {
     const cookie = res.headers.getSetCookie().find((c) => c.includes("session_token"))!;
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
-    const row = getDb().prepare("SELECT password FROM account WHERE providerId = 'credential'").get() as { password: string };
+    const row = (await q().get<{ password: string }>(`SELECT password FROM account WHERE "providerId" = 'credential'`))!;
     expect(row.password).not.toContain("correct-horse-battery");
     expect(row.password.length).toBeGreaterThan(40);
   });

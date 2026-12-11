@@ -15,8 +15,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
-  // better-sqlite3 is a native module; keep it out of the bundle.
-  serverExternalPackages: ["better-sqlite3"],
+  // PGlite loads its own WebAssembly and data files at runtime; keep it out of the bundle.
+  serverExternalPackages: ["@electric-sql/pglite"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

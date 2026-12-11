@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Booth" };
 
 async function Home() {
   const user = await requireUser();
-  const pair = getPairState(user.id);
+  const pair = await getPairState(user.id);
   if (pair.status === "none") return <PairSetup />;
   if (pair.status === "waiting")
     return (
@@ -26,8 +26,8 @@ async function Home() {
     );
 
   const partner = pair.partner.name;
-  const open = getOpenStrip(user.id);
-  const memories = listMemories(user.id);
+  const open = await getOpenStrip(user.id);
+  const memories = await listMemories(user.id);
 
   return (
     <div className="space-y-8">

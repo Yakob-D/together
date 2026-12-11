@@ -16,7 +16,7 @@ function buildOptions(): BetterAuthOptions {
     appName: "Together",
     baseURL: appUrl(),
     secret: authSecret(),
-    database: getDb(),
+    database: { db: getDb(), type: "postgres", transaction: true },
     trustedOrigins: [
       appUrl(),
       ...extraOrigins(),
@@ -73,39 +73,39 @@ function createAuth() {
 
 type Auth = ReturnType<typeof createAuth>;
 
-const g = globalThis as unknown as { __halfwayAuth?: Auth; __halfwayReady?: Promise<void>; __halfwayAuthDb?: unknown };
+const g = globalThis as unknown as { __togetherAuth?: Auth; __togetherReady?: Promise<void>; __togetherAuthDb?: unknown };
 
 export function getAuth(): Auth {
   const db = getDb();
-  if (!g.__halfwayAuth || g.__halfwayAuthDb !== db) {
-    g.__halfwayAuth = createAuth();
-    g.__halfwayAuthDb = db;
-    g.__halfwayReady = undefined;
+  if (!g.__togetherAuth || g.__togetherAuthDb !== db) {
+    g.__togetherAuth = createAuth();
+    g.__togetherAuthDb = db;
+    g.__togetherReady = undefined;
   }
-  return g.__halfwayAuth;
+  return g.__togetherAuth;
 }
 
 /** Creates all tables on first use. Safe to call on every request. */
 export function ready(): Promise<void> {
   getAuth();
-  if (!g.__halfwayReady) {
-    g.__halfwayReady = (async () => {
+  if (!g.__togetherReady) {
+    g.__togetherReady = (async () => {
       const { runMigrations } = await getMigrations(buildOptions());
       await runMigrations();
-      migrateApp(getDb());
+      await migrateApp();
       const { sweepOrphanFiles } = await import("./strips");
-      sweepOrphanFiles();
+      await sweepOrphanFiles();
     })().catch((err) => {
-      g.__halfwayReady = undefined;
+      g.__togetherReady = undefined;
       throw err;
     });
   }
-  return g.__halfwayReady;
+  return g.__togetherReady;
 }
 
 /** For tests. */
 export function resetAuth(): void {
-  g.__halfwayAuth = undefined;
-  g.__halfwayReady = undefined;
-  g.__halfwayAuthDb = undefined;
+  g.__togetherAuth = undefined;
+  g.__togetherReady = undefined;
+  g.__togetherAuthDb = undefined;
 }

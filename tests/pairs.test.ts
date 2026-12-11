@@ -13,69 +13,69 @@ describe("pair linking", () => {
   it("links two people with an invite code", async () => {
     const a = await signUp("A");
     const b = await signUp("B");
-    const invite = createInvite(a.id);
+    const invite = await createInvite(a.id);
     expect(invite.status).toBe("waiting");
     if (invite.status !== "waiting") return;
     expect(invite.code).toMatch(/^[A-Z2-9]{8}$/);
-    const joined = joinWithCode(b.id, invite.code.slice(0, 4).toLowerCase() + "-" + invite.code.slice(4));
+    const joined = await joinWithCode(b.id, invite.code.slice(0, 4).toLowerCase() + "-" + invite.code.slice(4));
     expect(joined.status).toBe("paired");
-    const aState = getPairState(a.id);
+    const aState = await getPairState(a.id);
     expect(aState.status === "paired" && aState.partner.id).toBe(b.id);
   });
 
   it("creating an invite twice returns the same code", async () => {
     const a = await signUp();
-    const one = createInvite(a.id);
-    const two = createInvite(a.id);
+    const one = await createInvite(a.id);
+    const two = await createInvite(a.id);
     expect(one).toEqual(two);
   });
 
   it("won't let you use your own code", async () => {
     const a = await signUp();
-    const inv = createInvite(a.id);
+    const inv = await createInvite(a.id);
     if (inv.status !== "waiting") throw new Error();
-    expect(() => joinWithCode(a.id, inv.code)).toThrow(/your own code/);
+    await expect(joinWithCode(a.id, inv.code)).rejects.toThrow(/your own code/);
   });
 
   it("rejects unknown and expired codes", async () => {
     const a = await signUp();
     const b = await signUp();
-    expect(() => joinWithCode(b.id, "ABCDEFGH")).toThrow(/isn't valid/);
+    await expect(joinWithCode(b.id, "ABCDEFGH")).rejects.toThrow(/isn't valid/);
     const t0 = Date.now();
-    const inv = createInvite(a.id, t0);
+    const inv = await createInvite(a.id, t0);
     if (inv.status !== "waiting") throw new Error();
-    expect(() => joinWithCode(b.id, inv.code, t0 + INVITE_TTL_MS + 1)).toThrow(/isn't valid/);
+    await expect(joinWithCode(b.id, inv.code, t0 + INVITE_TTL_MS + 1)).rejects.toThrow(/isn't valid/);
   });
 
   it("a pair is only two people: a third person can't join, and paired people can't join others", async () => {
     const a = await signUp();
     const b = await signUp();
     const c = await signUp();
-    const inv = createInvite(a.id);
+    const inv = await createInvite(a.id);
     if (inv.status !== "waiting") throw new Error();
-    joinWithCode(b.id, inv.code);
-    expect(() => joinWithCode(c.id, inv.code)).toThrow(/isn't valid/);
-    const cInv = createInvite(c.id);
+    await joinWithCode(b.id, inv.code);
+    await expect(joinWithCode(c.id, inv.code)).rejects.toThrow(/isn't valid/);
+    const cInv = await createInvite(c.id);
     if (cInv.status !== "waiting") throw new Error();
-    expect(() => joinWithCode(a.id, cInv.code)).toThrow(/already linked/);
+    await expect(joinWithCode(a.id, cInv.code)).rejects.toThrow(/already linked/);
   });
 
   it("joining someone else's code drops your own unused invite", async () => {
     const a = await signUp();
     const b = await signUp();
-    const bInv = createInvite(b.id);
-    const aInv = createInvite(a.id);
+    const bInv = await createInvite(b.id);
+    const aInv = await createInvite(a.id);
     if (aInv.status !== "waiting" || bInv.status !== "waiting") throw new Error();
-    joinWithCode(b.id, aInv.code);
+    await joinWithCode(b.id, aInv.code);
     const c = await signUp();
-    expect(() => joinWithCode(c.id, bInv.code)).toThrow(/isn't valid/);
+    await expect(joinWithCode(c.id, bInv.code)).rejects.toThrow(/isn't valid/);
   });
 
   it("can cancel an unused invite", async () => {
     const a = await signUp();
-    createInvite(a.id);
-    cancelInvite(a.id);
-    expect(getPairState(a.id).status).toBe("none");
+    await createInvite(a.id);
+    await cancelInvite(a.id);
+    expect((await getPairState(a.id)).status).toBe("none");
   });
 
   it("normalizes codes", () => {

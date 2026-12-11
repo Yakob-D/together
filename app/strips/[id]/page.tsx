@@ -18,7 +18,7 @@ async function Strip({ params, searchParams }: { params: Promise<{ id: string }>
   const { fresh } = await searchParams;
   let strip;
   try {
-    strip = getStrip(user.id, id);
+    strip = await getStrip(user.id, id);
   } catch (e) {
     if (e instanceof AppError && e.status === 404) notFound();
     throw e;

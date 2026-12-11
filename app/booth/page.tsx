@@ -12,9 +12,9 @@ export const metadata: Metadata = { title: "New strip" };
 
 async function StartBooth() {
   const user = await requireUser();
-  const pair = getPairState(user.id);
+  const pair = await getPairState(user.id);
   if (pair.status !== "paired") redirect("/home");
-  const open = getOpenStrip(user.id);
+  const open = await getOpenStrip(user.id);
   if (open) redirect(open.myTurn ? `/booth/${open.id}` : "/home");
   return <Booth mode="start" partnerName={pair.partner.name} />;
 }

@@ -16,8 +16,8 @@ describe("authorization: other people get nothing", () => {
     const [a, b] = await pairUp();
     const [x, y] = await pairUp(); // another couple
     const loner = await signUp("Loner");
-    const s = createStrip(a.id, poses());
-    const done = addPartnerPhotos(b.id, s.id, poses());
+    const s = await createStrip(a.id, poses());
+    const done = await addPartnerPhotos(b.id, s.id, poses());
     const photoId = done.left.photoIds[0]!;
     return { a, b, x, y, loner, s, photoId };
   }
@@ -49,16 +49,16 @@ describe("authorization: other people get nothing", () => {
   it("another pair can't join a waiting session either", async () => {
     const [a] = await pairUp();
     const [x] = await pairUp();
-    const s = createStrip(a.id, poses());
-    expect(() => addPartnerPhotos(x.id, s.id, poses())).toThrow(/couldn't find/);
+    const s = await createStrip(a.id, poses());
+    await expect(addPartnerPhotos(x.id, s.id, poses())).rejects.toThrow(/couldn't find/);
   });
 
   it("the library functions refuse outsiders too", async () => {
     const { x, s, photoId } = await setup();
-    expect(() => getStrip(x.id, s.id)).toThrow(/couldn't find/);
-    expect(() => updateNote(x.id, s.id, "mine now")).toThrow(/couldn't find/);
-    expect(() => deleteStrip(x.id, s.id)).toThrow(/couldn't find/);
-    expect(() => getPhotoKeyForUser(x.id, photoId)).toThrow(/couldn't find/);
+    await expect(getStrip(x.id, s.id)).rejects.toThrow(/couldn't find/);
+    await expect(updateNote(x.id, s.id, "mine now")).rejects.toThrow(/couldn't find/);
+    await expect(deleteStrip(x.id, s.id)).rejects.toThrow(/couldn't find/);
+    await expect(getPhotoKeyForUser(x.id, photoId)).rejects.toThrow(/couldn't find/);
   });
 
   it("signed-out requests get 401", async () => {
@@ -81,6 +81,6 @@ describe("authorization: other people get nothing", () => {
     expect(evil.status).toBe(403);
     const noOrigin = await stripPatch(req(a, `/api/strips/${s.id}`, { method: "PATCH", origin: null, json: { note: "x" } }), params(s.id));
     expect(noOrigin.status).toBe(403);
-    expect(getStrip(a.id, s.id).id).toBe(s.id);
+    expect((await getStrip(a.id, s.id)).id).toBe(s.id);
   });
 });

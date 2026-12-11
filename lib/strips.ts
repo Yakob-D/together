@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
-import { getDb } from "./db";
+import { q, tx, isUniqueViolation, type Q } from "./db";
 import { AppError, notFound } from "./errors";
 import { NOTE_MAX } from "./config";
 import { DEFAULT_POSES, MAX_POSES, MIN_POSES, isValidPoseCount } from "./poses";
 import { requirePair, getMembers, getPairIdForUser, type Member } from "./pairs";
-import { newStorageKey, removeFile, writeFile } from "./storage";
+import { newStorageKey, storage } from "./storage";
 
 type StripRow = {
   id: string;
@@ -45,25 +45,22 @@ export function isStripComplete(photos: { userId: string; pose: number }[], memb
   });
 }
 
-function loadStripForUser(userId: string, stripId: string): StripRow {
-  const pairId = getPairIdForUser(userId);
+async function loadStripForUser(userId: string, stripId: string): Promise<StripRow> {
+  const pairId = await getPairIdForUser(userId);
   if (!pairId || typeof stripId !== "string") throw notFound();
-  const row = getDb().prepare("SELECT * FROM strips WHERE id = ? AND pair_id = ?").get(stripId, pairId) as StripRow | undefined;
+  const row = await q().get<StripRow>("SELECT * FROM strips WHERE id = ? AND pair_id = ?", [stripId, pairId]);
   if (!row) throw notFound();
   return row;
 }
 
-function photosOf(stripId: string): PhotoRow[] {
-  return getDb()
-    .prepare("SELECT id, user_id, pose, storage_key FROM photos WHERE strip_id = ? ORDER BY pose")
-    .all(stripId) as PhotoRow[];
+function photosOf(stripId: string): Promise<PhotoRow[]> {
+  return q().all<PhotoRow>("SELECT id, user_id, pose, storage_key FROM photos WHERE strip_id = ? ORDER BY pose", [stripId]);
 }
 
-function toView(row: StripRow, userId: string): StripView {
-  const members = getMembers(row.pair_id);
+async function toView(row: StripRow, userId: string): Promise<StripView> {
+  const [members, photos] = await Promise.all([getMembers(row.pair_id), photosOf(row.id)]);
   const a = members.find((m) => m.id === row.started_by) ?? { id: row.started_by, name: "?" };
   const b = members.find((m) => m.id !== row.started_by) ?? { id: "", name: "Partner" };
-  const photos = photosOf(row.id);
   const column = (uid: string) =>
     Array.from({ length: row.poses }, (_, i) => photos.find((p) => p.user_id === uid && p.pose === i)?.id ?? null);
   const complete = row.completed_at !== null;
@@ -82,44 +79,38 @@ function toView(row: StripRow, userId: string): StripView {
   };
 }
 
-export function getStrip(userId: string, stripId: string): StripView {
-  return toView(loadStripForUser(userId, stripId), userId);
+export async function getStrip(userId: string, stripId: string): Promise<StripView> {
+  return toView(await loadStripForUser(userId, stripId), userId);
 }
 
 /** The one session waiting for a partner, if any. */
-export function getOpenStrip(userId: string): StripView | null {
-  const pairId = getPairIdForUser(userId);
+export async function getOpenStrip(userId: string): Promise<StripView | null> {
+  const pairId = await getPairIdForUser(userId);
   if (!pairId) return null;
-  const row = getDb().prepare("SELECT * FROM strips WHERE pair_id = ? AND completed_at IS NULL").get(pairId) as StripRow | undefined;
+  const row = await q().get<StripRow>("SELECT * FROM strips WHERE pair_id = ? AND completed_at IS NULL", [pairId]);
   return row ? toView(row, userId) : null;
 }
 
 /** Completed strips, newest first. */
-export function listMemories(userId: string): StripView[] {
-  const pairId = getPairIdForUser(userId);
+export async function listMemories(userId: string): Promise<StripView[]> {
+  const pairId = await getPairIdForUser(userId);
   if (!pairId) return [];
-  const rows = getDb()
-    .prepare("SELECT * FROM strips WHERE pair_id = ? AND completed_at IS NOT NULL ORDER BY completed_at DESC")
-    .all(pairId) as StripRow[];
-  return rows.map((r) => toView(r, userId));
+  const rows = await q().all<StripRow>("SELECT * FROM strips WHERE pair_id = ? AND completed_at IS NOT NULL ORDER BY completed_at DESC", [pairId]);
+  return Promise.all(rows.map((r) => toView(r, userId)));
 }
 
-/** Writes the files, then runs `commit`. If commit fails, the files are removed again. */
-function storeThenCommit<T>(images: Buffer[], commit: (keys: string[]) => T): T {
-  const keys: string[] = [];
+/** Uploads the files, then runs `commit`. If commit fails, the files are removed again. */
+async function storeThenCommit<T>(images: Buffer[], commit: (keys: string[]) => Promise<T>): Promise<T> {
+  const keys = images.map(() => newStorageKey());
   try {
-    for (const img of images) {
-      const key = newStorageKey();
-      writeFile(key, img);
-      keys.push(key);
-    }
-    return commit(keys);
+    await Promise.all(images.map((img, i) => storage().put(keys[i], img)));
+    return await commit(keys);
   } catch (err) {
     for (const key of keys) {
       try {
-        removeFile(key);
+        await storage().remove(key);
       } catch {
-        queueOrphan(key);
+        await queueOrphan(key).catch(() => null);
       }
     }
     throw err;
@@ -130,114 +121,123 @@ function checkPoses(images: Buffer[], expected: number) {
   if (images.length !== expected) throw new AppError(400, "wrong_pose_count", `Please take all ${expected} poses before saving.`);
 }
 
+const openSessionError = () => new AppError(409, "open_session", "There's already a session waiting to be finished. Finish that one first.");
+
+async function insertPhotos(t: Q, stripId: string, userId: string, keys: string[], images: Buffer[], now: number) {
+  for (let pose = 0; pose < keys.length; pose++) {
+    await t.run("INSERT INTO photos (id, strip_id, user_id, pose, storage_key, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", [
+      crypto.randomUUID(),
+      stripId,
+      userId,
+      pose,
+      keys[pose],
+      images[pose].length,
+      now,
+    ]);
+  }
+}
+
 /**
  * Person A: starts a session. The number of photos they send (2 to 6) sets the
  * pose count for the session; their partner must match it.
  */
-export function createStrip(userId: string, images: Buffer[], now = Date.now()): StripView {
+export async function createStrip(userId: string, images: Buffer[], now = Date.now()): Promise<StripView> {
   if (!isValidPoseCount(images.length)) {
     throw new AppError(400, "wrong_pose_count", `A strip needs between ${MIN_POSES} and ${MAX_POSES} poses.`);
   }
-  const { pairId } = requirePair(userId);
-  const db = getDb();
-  if (db.prepare("SELECT 1 FROM strips WHERE pair_id = ? AND completed_at IS NULL").get(pairId)) {
-    throw new AppError(409, "open_session", "There's already a session waiting to be finished. Finish that one first.");
-  }
+  const { pairId } = await requirePair(userId);
+  if (await q().get("SELECT 1 FROM strips WHERE pair_id = ? AND completed_at IS NULL", [pairId])) throw openSessionError();
   const id = crypto.randomUUID();
-  storeThenCommit(images, (keys) =>
-    db.transaction(() => {
-      try {
-        db.prepare("INSERT INTO strips (id, pair_id, started_by, created_at, poses) VALUES (?, ?, ?, ?, ?)").run(id, pairId, userId, now, images.length);
-      } catch (e) {
-        if (String(e).includes("UNIQUE")) {
-          throw new AppError(409, "open_session", "There's already a session waiting to be finished. Finish that one first.");
-        }
-        throw e;
-      }
-      const ins = db.prepare(
-        "INSERT INTO photos (id, strip_id, user_id, pose, storage_key, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      );
-      keys.forEach((key, pose) => ins.run(crypto.randomUUID(), id, userId, pose, key, images[pose].length, now));
-    })(),
-  );
+  try {
+    await storeThenCommit(images, (keys) =>
+      tx(async (t) => {
+        await t.run("INSERT INTO strips (id, pair_id, started_by, created_at, poses) VALUES (?, ?, ?, ?, ?)", [id, pairId, userId, now, images.length]);
+        await insertPhotos(t, id, userId, keys, images, now);
+      }),
+    );
+  } catch (e) {
+    if (isUniqueViolation(e)) throw openSessionError();
+    throw e;
+  }
   return getStrip(userId, id);
 }
 
 /** Person B: adds their poses (as many as A took) to the waiting session, which completes it. */
-export function addPartnerPhotos(userId: string, stripId: string, images: Buffer[], now = Date.now()): StripView {
-  const row = loadStripForUser(userId, stripId);
+export async function addPartnerPhotos(userId: string, stripId: string, images: Buffer[], now = Date.now()): Promise<StripView> {
+  const row = await loadStripForUser(userId, stripId);
   if (row.completed_at !== null) throw new AppError(409, "already_complete", "This strip is already finished.");
   if (row.started_by === userId) throw new AppError(409, "not_your_turn", "You've done your half. Waiting for your partner.");
   checkPoses(images, row.poses);
-  const db = getDb();
-  storeThenCommit(images, (keys) =>
-    db.transaction(() => {
-      const current = db.prepare("SELECT completed_at FROM strips WHERE id = ?").get(stripId) as { completed_at: number | null } | undefined;
-      if (!current) throw notFound();
-      if (current.completed_at !== null) throw new AppError(409, "already_complete", "This strip is already finished.");
-      if (db.prepare("SELECT 1 FROM photos WHERE strip_id = ? AND user_id = ?").get(stripId, userId)) {
-        throw new AppError(409, "already_shot", "Your photos are already saved for this strip.");
-      }
-      const ins = db.prepare(
-        "INSERT INTO photos (id, strip_id, user_id, pose, storage_key, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      );
-      keys.forEach((key, pose) => ins.run(crypto.randomUUID(), stripId, userId, pose, key, images[pose].length, now));
-      const all = (db.prepare("SELECT user_id, pose FROM photos WHERE strip_id = ?").all(stripId) as { user_id: string; pose: number }[]).map(
-        (p) => ({ userId: p.user_id, pose: p.pose }),
-      );
-      const memberIds = getMembers(row.pair_id).map((m) => m.id);
-      if (isStripComplete(all, memberIds, row.poses)) {
-        db.prepare("UPDATE strips SET completed_at = ? WHERE id = ? AND completed_at IS NULL").run(now, stripId);
-      }
-    })(),
-  );
+  try {
+    await storeThenCommit(images, (keys) =>
+      tx(async (t) => {
+        // Lock the strip so two saves can't both finish it.
+        const current = await t.get<{ completed_at: number | null }>("SELECT completed_at FROM strips WHERE id = ? FOR UPDATE", [stripId]);
+        if (!current) throw notFound();
+        if (current.completed_at !== null) throw new AppError(409, "already_complete", "This strip is already finished.");
+        if (await t.get("SELECT 1 FROM photos WHERE strip_id = ? AND user_id = ?", [stripId, userId])) {
+          throw new AppError(409, "already_shot", "Your photos are already saved for this strip.");
+        }
+        await insertPhotos(t, stripId, userId, keys, images, now);
+        const all = (await t.all<{ user_id: string; pose: number }>("SELECT user_id, pose FROM photos WHERE strip_id = ?", [stripId])).map((p) => ({
+          userId: p.user_id,
+          pose: p.pose,
+        }));
+        const memberIds = (await getMembers(row.pair_id, t)).map((m) => m.id);
+        if (isStripComplete(all, memberIds, row.poses)) {
+          await t.run("UPDATE strips SET completed_at = ? WHERE id = ? AND completed_at IS NULL", [now, stripId]);
+        }
+      }),
+    );
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new AppError(409, "already_shot", "Your photos are already saved for this strip.");
+    throw e;
+  }
   return getStrip(userId, stripId);
 }
 
-export function updateNote(userId: string, stripId: string, note: unknown, now = Date.now()): StripView {
+export async function updateNote(userId: string, stripId: string, note: unknown, now = Date.now()): Promise<StripView> {
   if (typeof note !== "string") throw new AppError(400, "bad_note", "The note must be text.");
   const clean = note.replace(/\r\n/g, "\n").trim();
   if (clean.length > NOTE_MAX) throw new AppError(400, "note_too_long", `Keep the note under ${NOTE_MAX} characters.`);
-  loadStripForUser(userId, stripId);
-  getDb()
-    .prepare("UPDATE strips SET note = ?, note_updated_at = ?, note_updated_by = ? WHERE id = ?")
-    .run(clean, now, userId, stripId);
+  await loadStripForUser(userId, stripId);
+  await q().run("UPDATE strips SET note = ?, note_updated_at = ?, note_updated_by = ? WHERE id = ?", [clean, now, userId, stripId]);
   return getStrip(userId, stripId);
 }
 
-function queueOrphan(key: string) {
-  getDb().prepare("INSERT OR IGNORE INTO orphan_files (storage_key, created_at) VALUES (?, ?)").run(key, Date.now());
+function queueOrphan(key: string): Promise<number> {
+  return q().run("INSERT INTO orphan_files (storage_key, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING", [key, Date.now()]);
 }
 
 /**
  * Deletes a strip for both people. The DB rows go first, in one transaction
  * that also records the photo files as "to delete". Then the files are removed.
- * If a file can't be removed (disk error, crash), it stays queued and is retried
+ * If a file can't be removed (storage error, crash), it stays queued and is retried
  * by sweepOrphanFiles on the next start or delete. No photo is ever left
  * reachable, and no file is forgotten.
  */
-export function deleteStrip(userId: string, stripId: string): { filesPending: number } {
-  const row = loadStripForUser(userId, stripId);
-  const db = getDb();
-  db.transaction(() => {
-    const keys = db.prepare("SELECT storage_key FROM photos WHERE strip_id = ?").all(row.id) as { storage_key: string }[];
-    const q = db.prepare("INSERT OR IGNORE INTO orphan_files (storage_key, created_at) VALUES (?, ?)");
-    for (const k of keys) q.run(k.storage_key, Date.now());
-    db.prepare("DELETE FROM photos WHERE strip_id = ?").run(row.id);
-    db.prepare("DELETE FROM strips WHERE id = ?").run(row.id);
-  })();
-  return { filesPending: sweepOrphanFiles() };
+export async function deleteStrip(userId: string, stripId: string): Promise<{ filesPending: number }> {
+  const row = await loadStripForUser(userId, stripId);
+  await tx(async (t) => {
+    const now = Date.now();
+    await t.run(
+      "INSERT INTO orphan_files (storage_key, created_at) SELECT storage_key, ? FROM photos WHERE strip_id = ? ON CONFLICT DO NOTHING",
+      [now, row.id],
+    );
+    await t.run("DELETE FROM photos WHERE strip_id = ?", [row.id]);
+    await t.run("DELETE FROM strips WHERE id = ?", [row.id]);
+  });
+  return { filesPending: await sweepOrphanFiles() };
 }
 
 /** Removes queued files. Returns how many are still pending. */
-export function sweepOrphanFiles(): number {
-  const db = getDb();
-  const rows = db.prepare("SELECT storage_key FROM orphan_files").all() as { storage_key: string }[];
+export async function sweepOrphanFiles(): Promise<number> {
+  const rows = await q().all<{ storage_key: string }>("SELECT storage_key FROM orphan_files");
   let pending = 0;
   for (const { storage_key } of rows) {
     try {
-      removeFile(storage_key);
-      db.prepare("DELETE FROM orphan_files WHERE storage_key = ?").run(storage_key);
+      await storage().remove(storage_key);
+      await q().run("DELETE FROM orphan_files WHERE storage_key = ?", [storage_key]);
     } catch (err) {
       pending++;
       console.error("Could not delete photo file, will retry later:", storage_key, err);
@@ -247,15 +247,14 @@ export function sweepOrphanFiles(): number {
 }
 
 /** Storage key for a photo, only if the user belongs to the pair that owns it. */
-export function getPhotoKeyForUser(userId: string, photoId: string): string {
-  const pairId = getPairIdForUser(userId);
+export async function getPhotoKeyForUser(userId: string, photoId: string): Promise<string> {
+  const pairId = await getPairIdForUser(userId);
   if (!pairId || typeof photoId !== "string") throw notFound();
-  const row = getDb()
-    .prepare(
-      `SELECT p.storage_key FROM photos p JOIN strips s ON s.id = p.strip_id
-       WHERE p.id = ? AND s.pair_id = ?`,
-    )
-    .get(photoId, pairId) as { storage_key: string } | undefined;
+  const row = await q().get<{ storage_key: string }>(
+    `SELECT p.storage_key FROM photos p JOIN strips s ON s.id = p.strip_id
+     WHERE p.id = ? AND s.pair_id = ?`,
+    [photoId, pairId],
+  );
   if (!row) throw notFound();
   return row.storage_key;
 }

@@ -2,20 +2,31 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import jpeg from "jpeg-js";
-import { closeDb } from "@/lib/db";
+import { q } from "@/lib/db";
 import { getAuth, ready, resetAuth } from "@/lib/auth";
 
 export const ORIGIN = "http://localhost:3000";
 
-/** Fresh data folder + database for each test. */
+/**
+ * Fresh photo folder + empty database for each test. The database is an
+ * in-memory PGlite (real Postgres), or TEST_DATABASE_URL if set, emptied
+ * between tests, which is much faster than starting a new one each time.
+ */
 export async function freshApp(): Promise<string> {
-  closeDb();
   resetAuth();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "halfway-test-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "together-test-"));
   process.env.DATA_DIR = dir;
+  // Set TEST_DATABASE_URL to run the same tests against a real Postgres server.
+  if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+  else {
+    process.env.PGLITE_MEMORY = "1";
+    delete process.env.DATABASE_URL;
+  }
   process.env.APP_URL = ORIGIN;
   process.env.BETTER_AUTH_SECRET = "test-secret-test-secret-test-secret-123";
   await ready();
+  const tables = await q().all<{ name: string }>("SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'");
+  if (tables.length) await q().run(`TRUNCATE ${tables.map((t) => `"${t.name}"`).join(", ")} CASCADE`);
   return dir;
 }
 

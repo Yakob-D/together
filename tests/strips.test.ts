@@ -10,9 +10,9 @@ import { isJpeg } from "@/lib/images";
 export async function pairUp(): Promise<[TestUser, TestUser]> {
   const a = await signUp("Alex");
   const b = await signUp("Sam");
-  const inv = createInvite(a.id);
+  const inv = await createInvite(a.id);
   if (inv.status !== "waiting") throw new Error();
-  joinWithCode(b.id, inv.code);
+  await joinWithCode(b.id, inv.code);
   return [a, b];
 }
 
@@ -54,10 +54,10 @@ describe("booth flow", () => {
     expect(strip.left.member.id).toBe(a.id);
     expect(strip.left.photoIds.every(Boolean)).toBe(true);
 
-    const open = getOpenStrip(b.id)!;
+    const open = (await getOpenStrip(b.id))!;
     expect(open.id).toBe(strip.id);
     expect(open.myTurn).toBe(true);
-    expect(getOpenStrip(a.id)!.myTurn).toBe(false);
+    expect((await getOpenStrip(a.id))!.myTurn).toBe(false);
 
     const r2 = await photosPost(req(b, `/api/strips/${strip.id}/photos`, { method: "POST", body: poseForm(poses(90)) }), params(strip.id));
     expect(r2.status).toBe(201);
@@ -66,31 +66,31 @@ describe("booth flow", () => {
     expect(done.completedAt).toBeTypeOf("number");
     expect(done.right.member.id).toBe(b.id);
     expect(done.right.photoIds.every(Boolean)).toBe(true);
-    expect(getOpenStrip(a.id)).toBeNull();
-    expect(listMemories(a.id).map((s) => s.id)).toEqual([strip.id]);
+    expect((await getOpenStrip(a.id))).toBeNull();
+    expect((await listMemories(a.id)).map((s) => s.id)).toEqual([strip.id]);
     const list = await (await stripsGet(req(b, "/api/strips"), undefined)).json();
     expect(list.memories).toHaveLength(1);
   });
 
   it("A can't add a second half, and nobody can add to a finished strip", async () => {
     const [a, b] = await pairUp();
-    const s = createStrip(a.id, poses());
-    expect(() => addPartnerPhotos(a.id, s.id, poses())).toThrow(/Waiting for your partner/);
-    addPartnerPhotos(b.id, s.id, poses());
-    expect(() => addPartnerPhotos(b.id, s.id, poses())).toThrow(/already finished/);
+    const s = await createStrip(a.id, poses());
+    await expect(addPartnerPhotos(a.id, s.id, poses())).rejects.toThrow(/Waiting for your partner/);
+    await addPartnerPhotos(b.id, s.id, poses());
+    await expect(addPartnerPhotos(b.id, s.id, poses())).rejects.toThrow(/already finished/);
   });
 
   it("only one waiting session at a time", async () => {
     const [a, b] = await pairUp();
-    createStrip(a.id, poses());
-    expect(() => createStrip(b.id, poses())).toThrow(/already a session waiting/);
+    await createStrip(a.id, poses());
+    await expect(createStrip(b.id, poses())).rejects.toThrow(/already a session waiting/);
   });
 
   it("needs a partner before shooting", async () => {
     const a = await signUp();
-    expect(() => createStrip(a.id, poses())).toThrow(/Link up/);
-    createInvite(a.id);
-    expect(() => createStrip(a.id, poses())).toThrow(/hasn't joined/);
+    await expect(createStrip(a.id, poses())).rejects.toThrow(/Link up/);
+    await createInvite(a.id);
+    await expect(createStrip(a.id, poses())).rejects.toThrow(/hasn't joined/);
   });
 
   it("lets the starter pick 2 to 6 poses, and nothing outside that", async () => {
@@ -99,7 +99,7 @@ describe("booth flow", () => {
       const r = await stripsPost(req(a, "/api/strips", { method: "POST", body: poseForm(poses(50, count)) }), undefined);
       expect(r.status).toBe(400);
     }
-    expect(getOpenStrip(a.id)).toBeNull();
+    expect((await getOpenStrip(a.id))).toBeNull();
     const r = await stripsPost(req(a, "/api/strips", { method: "POST", body: poseForm(poses(50, 6)) }), undefined);
     expect(r.status).toBe(201);
     const strip = await r.json();
@@ -118,16 +118,16 @@ describe("booth flow", () => {
 
   it("partner must match the starter's pose count", async () => {
     const [a, b] = await pairUp();
-    const s = createStrip(a.id, poses(50, 2));
+    const s = await createStrip(a.id, poses(50, 2));
     expect(s.poses).toBe(2);
-    expect(getOpenStrip(b.id)!.poses).toBe(2);
+    expect((await getOpenStrip(b.id))!.poses).toBe(2);
     for (const count of [4, 3, 1]) {
       const r = await photosPost(req(b, `/api/strips/${s.id}/photos`, { method: "POST", body: poseForm(poses(90, count)) }), params(s.id));
       expect(r.status).toBe(400);
       expect((await r.json()).message).toMatch(/all 2 poses/);
     }
-    expect(getOpenStrip(b.id)!.status).toBe("waiting");
-    const done = addPartnerPhotos(b.id, s.id, poses(90, 2));
+    expect((await getOpenStrip(b.id))!.status).toBe("waiting");
+    const done = await addPartnerPhotos(b.id, s.id, poses(90, 2));
     expect(done.status).toBe("complete");
     expect(done.right.photoIds.every(Boolean)).toBe(true);
     expect(done.right.photoIds).toHaveLength(2);
@@ -135,9 +135,9 @@ describe("booth flow", () => {
 
   it("defaults to four poses", async () => {
     const [a, b] = await pairUp();
-    const s = createStrip(a.id, poses());
+    const s = await createStrip(a.id, poses());
     expect(s.poses).toBe(4);
-    expect(() => addPartnerPhotos(b.id, s.id, poses(90, 6))).toThrow(/all 4 poses/);
+    await expect(addPartnerPhotos(b.id, s.id, poses(90, 6))).rejects.toThrow(/all 4 poses/);
   });
 
   it("rejects files that aren't real JPEGs, even if they claim to be", async () => {
@@ -163,13 +163,13 @@ describe("booth flow", () => {
 
   it("either person can edit the note", async () => {
     const [a, b] = await pairUp();
-    const s = createStrip(a.id, poses());
-    addPartnerPhotos(b.id, s.id, poses());
-    updateNote(a.id, s.id, "  first one!  ");
+    const s = await createStrip(a.id, poses());
+    await addPartnerPhotos(b.id, s.id, poses());
+    await updateNote(a.id, s.id, "  first one!  ");
     const r = await stripPatch(req(b, `/api/strips/${s.id}`, { method: "PATCH", json: { note: "our first strip" } }), params(s.id));
     expect(r.status).toBe(200);
     expect((await r.json()).note).toBe("our first strip");
-    expect(() => updateNote(a.id, s.id, "x".repeat(281))).toThrow(/under 280/);
+    await expect(updateNote(a.id, s.id, "x".repeat(281))).rejects.toThrow(/under 280/);
   });
 });
 

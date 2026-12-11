@@ -15,7 +15,7 @@ async function JoinBooth({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let strip;
   try {
-    strip = getStrip(user.id, id);
+    strip = await getStrip(user.id, id);
   } catch (e) {
     if (e instanceof AppError && e.status === 404) notFound();
     throw e;
