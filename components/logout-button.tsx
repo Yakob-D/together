@@ -17,7 +17,7 @@ export function LogoutButton() {
         router.replace("/");
         router.refresh();
       }}
-      className="rounded-full px-3 py-2 text-muted hover:bg-paper-deep hover:text-ink"
+      className="whitespace-nowrap rounded-full px-2.5 py-2 text-muted hover:bg-paper-deep hover:text-ink sm:px-3"
     >
       {busy ? "…" : "Log out"}
     </button>

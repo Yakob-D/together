@@ -1,6 +1,6 @@
 // Makes a consistent backup of the database and photos while the app is running.
-// Usage: npm run backup            -> ./backups/halfway-<timestamp>/
-//        npm run backup -- /path   -> /path/halfway-<timestamp>/
+// Usage: npm run backup            -> ./backups/together-<timestamp>/
+//        npm run backup -- /path   -> /path/together-<timestamp>/
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 const dataDir = path.resolve(process.env.DATA_DIR || "data");
 const root = path.resolve(process.argv[2] || "backups");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-const dest = path.join(root, `halfway-${stamp}`);
+const dest = path.join(root, `together-${stamp}`);
 
 const dbFile = path.join(dataDir, "halfway.db");
 if (!fs.existsSync(dbFile)) {

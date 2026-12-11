@@ -120,7 +120,7 @@ test("two people pair, shoot, keep, edit and delete a strip", async ({ browser }
 
   // Download works and is a real JPEG
   const [dl] = await Promise.all([b.waitForEvent("download"), download.click()]);
-  expect(dl.suggestedFilename()).toMatch(/^halfway-\d{4}-\d{2}-\d{2}\.jpg$/);
+  expect(dl.suggestedFilename()).toMatch(/^together-\d{4}-\d{2}-\d{2}\.jpg$/);
   const file = await dl.path();
   const bytes = fs.readFileSync(file!);
   expect(bytes.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));

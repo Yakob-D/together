@@ -69,7 +69,7 @@ export function Booth(props: Props) {
   const startCamera = useCallback(async () => {
     setCam({ status: "starting" });
     if (typeof window !== "undefined" && !window.isSecureContext) {
-      setCam({ status: "error", message: "The camera only works over a secure connection (https). Open Halfway from its https address." });
+      setCam({ status: "error", message: "The camera only works over a secure connection (https). Open Together from its https address." });
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {

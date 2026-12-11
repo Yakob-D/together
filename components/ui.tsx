@@ -4,11 +4,11 @@ import type { ComponentProps, ReactNode } from "react";
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-display text-xl font-extrabold tracking-tight ${className}`}>
-      <span aria-hidden className="grid h-7 w-7 grid-cols-2 gap-[3px] rounded-[6px] bg-ink p-[4px]">
-        <span className="rounded-[2px] bg-paper" />
-        <span className="rounded-[2px] bg-paper/45" />
+      <span aria-hidden className="grid h-7 w-7 grid-cols-2 rounded-[6px] bg-ink p-[4px]">
+        <span className="rounded-l-[2px] bg-paper" />
+        <span className="rounded-r-[2px] bg-paper/80" />
       </span>
-      halfway
+      together
     </span>
   );
 }

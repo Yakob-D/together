@@ -67,7 +67,7 @@ export function StripDetail({ strip }: { strip: StripView }) {
         const a = document.createElement("a");
         const d = new Date(strip.completedAt ?? strip.createdAt).toISOString().slice(0, 10);
         a.href = url;
-        a.download = `halfway-${d}.jpg`;
+        a.download = `together-${d}.jpg`;
         document.body.appendChild(a);
         a.click();
         a.remove();

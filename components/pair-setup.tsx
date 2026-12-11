@@ -57,7 +57,7 @@ export function PairSetup() {
       <div>
         <Eyebrow>Step 1 of 1</Eyebrow>
         <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight">Find your person.</h1>
-        <p className="mt-2 text-ink-soft">Halfway is for exactly two. One of you makes a code, the other types it in.</p>
+        <p className="mt-2 text-ink-soft">Together is for exactly two. One of you makes a code, the other types it in.</p>
       </div>
       <Card>
         <h2 className="font-display text-xl font-bold">Invite them</h2>
@@ -119,7 +119,7 @@ export function InviteWaiting({ code, hoursLeft }: { code: string; hoursLeft: nu
             type="button"
             className={btn.primary}
             onClick={async () => {
-              const text = `Join me on Halfway, our photo booth for two. My code: ${pretty}`;
+              const text = `Join me on Together, our photo booth for two. My code: ${pretty}`;
               if (navigator.share) {
                 await navigator.share({ text }).catch(() => null);
               } else {

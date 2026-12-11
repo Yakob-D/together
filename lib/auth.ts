@@ -13,7 +13,7 @@ export function cleanName(name: unknown): string {
 
 function buildOptions(): BetterAuthOptions {
   return {
-    appName: "Halfway",
+    appName: "Together",
     baseURL: appUrl(),
     secret: authSecret(),
     database: getDb(),

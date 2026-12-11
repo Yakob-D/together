@@ -1,5 +1,5 @@
 /**
- * Demo data for trying Halfway locally:
+ * Demo data for trying Together locally:
  *   alex@example.com / halfway-demo  and  sam@example.com / halfway-demo
  * They're already paired and share one finished strip. Safe to run twice.
  * Don't run this on a real server.

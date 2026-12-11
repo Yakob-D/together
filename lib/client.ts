@@ -28,7 +28,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; js
   try {
     res = await fetch(path, { method: init.method ?? "GET", headers, body, credentials: "same-origin" });
   } catch {
-    throw new ApiError(0, "offline", "Couldn't reach Halfway. Check your connection and try again.");
+    throw new ApiError(0, "offline", "Couldn't reach Together. Check your connection and try again.");
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
