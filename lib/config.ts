@@ -49,6 +49,5 @@ export function authSecret(): string {
 }
 
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // 4 MB per pose
-export const POSES = 4;
 export const INVITE_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours
 export const NOTE_MAX = 280;

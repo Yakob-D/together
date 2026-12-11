@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { getDb } from "./db";
 import { AppError, notFound } from "./errors";
-import { NOTE_MAX, POSES } from "./config";
+import { NOTE_MAX } from "./config";
+import { DEFAULT_POSES, MAX_POSES, MIN_POSES, isValidPoseCount } from "./poses";
 import { requirePair, getMembers, getPairIdForUser, type Member } from "./pairs";
 import { newStorageKey, removeFile, writeFile } from "./storage";
 
@@ -11,6 +12,7 @@ type StripRow = {
   started_by: string;
   created_at: number;
   completed_at: number | null;
+  poses: number;
   note: string;
   note_updated_at: number | null;
   note_updated_by: string | null;
@@ -24,6 +26,8 @@ export type StripView = {
   note: string;
   noteUpdatedAt: number | null;
   status: "waiting" | "complete";
+  /** How many poses each person takes; chosen by whoever started the session. */
+  poses: number;
   /** Left column is whoever started the session, right column is their partner. */
   left: { member: Member; photoIds: (string | null)[] };
   right: { member: Member; photoIds: (string | null)[] };
@@ -31,12 +35,12 @@ export type StripView = {
   myTurn: boolean;
 };
 
-/** The session is complete once every pair member has a photo for every pose. */
-export function isStripComplete(photos: { userId: string; pose: number }[], memberIds: string[]): boolean {
-  if (memberIds.length !== 2) return false;
+/** The session is complete once every pair member has a photo for every one of its poses. */
+export function isStripComplete(photos: { userId: string; pose: number }[], memberIds: string[], poseCount = DEFAULT_POSES): boolean {
+  if (memberIds.length !== 2 || !isValidPoseCount(poseCount)) return false;
   return memberIds.every((uid) => {
     const poses = new Set(photos.filter((p) => p.userId === uid).map((p) => p.pose));
-    for (let i = 0; i < POSES; i++) if (!poses.has(i)) return false;
+    for (let i = 0; i < poseCount; i++) if (!poses.has(i)) return false;
     return true;
   });
 }
@@ -61,7 +65,7 @@ function toView(row: StripRow, userId: string): StripView {
   const b = members.find((m) => m.id !== row.started_by) ?? { id: "", name: "Partner" };
   const photos = photosOf(row.id);
   const column = (uid: string) =>
-    Array.from({ length: POSES }, (_, i) => photos.find((p) => p.user_id === uid && p.pose === i)?.id ?? null);
+    Array.from({ length: row.poses }, (_, i) => photos.find((p) => p.user_id === uid && p.pose === i)?.id ?? null);
   const complete = row.completed_at !== null;
   return {
     id: row.id,
@@ -70,6 +74,7 @@ function toView(row: StripRow, userId: string): StripView {
     note: row.note,
     noteUpdatedAt: row.note_updated_at,
     status: complete ? "complete" : "waiting",
+    poses: row.poses,
     left: { member: a, photoIds: column(a.id) },
     right: { member: b, photoIds: column(b.id) },
     startedByMe: row.started_by === userId,
@@ -121,13 +126,18 @@ function storeThenCommit<T>(images: Buffer[], commit: (keys: string[]) => T): T 
   }
 }
 
-function checkPoses(images: Buffer[]) {
-  if (images.length !== POSES) throw new AppError(400, "need_four", `Please take all ${POSES} poses before saving.`);
+function checkPoses(images: Buffer[], expected: number) {
+  if (images.length !== expected) throw new AppError(400, "wrong_pose_count", `Please take all ${expected} poses before saving.`);
 }
 
-/** Person A: starts a session with their four poses. */
+/**
+ * Person A: starts a session. The number of photos they send (2 to 6) sets the
+ * pose count for the session; their partner must match it.
+ */
 export function createStrip(userId: string, images: Buffer[], now = Date.now()): StripView {
-  checkPoses(images);
+  if (!isValidPoseCount(images.length)) {
+    throw new AppError(400, "wrong_pose_count", `A strip needs between ${MIN_POSES} and ${MAX_POSES} poses.`);
+  }
   const { pairId } = requirePair(userId);
   const db = getDb();
   if (db.prepare("SELECT 1 FROM strips WHERE pair_id = ? AND completed_at IS NULL").get(pairId)) {
@@ -137,7 +147,7 @@ export function createStrip(userId: string, images: Buffer[], now = Date.now()):
   storeThenCommit(images, (keys) =>
     db.transaction(() => {
       try {
-        db.prepare("INSERT INTO strips (id, pair_id, started_by, created_at) VALUES (?, ?, ?, ?)").run(id, pairId, userId, now);
+        db.prepare("INSERT INTO strips (id, pair_id, started_by, created_at, poses) VALUES (?, ?, ?, ?, ?)").run(id, pairId, userId, now, images.length);
       } catch (e) {
         if (String(e).includes("UNIQUE")) {
           throw new AppError(409, "open_session", "There's already a session waiting to be finished. Finish that one first.");
@@ -153,12 +163,12 @@ export function createStrip(userId: string, images: Buffer[], now = Date.now()):
   return getStrip(userId, id);
 }
 
-/** Person B: adds their four poses to the waiting session, which completes it. */
+/** Person B: adds their poses (as many as A took) to the waiting session, which completes it. */
 export function addPartnerPhotos(userId: string, stripId: string, images: Buffer[], now = Date.now()): StripView {
-  checkPoses(images);
   const row = loadStripForUser(userId, stripId);
   if (row.completed_at !== null) throw new AppError(409, "already_complete", "This strip is already finished.");
   if (row.started_by === userId) throw new AppError(409, "not_your_turn", "You've done your half. Waiting for your partner.");
+  checkPoses(images, row.poses);
   const db = getDb();
   storeThenCommit(images, (keys) =>
     db.transaction(() => {
@@ -176,7 +186,7 @@ export function addPartnerPhotos(userId: string, stripId: string, images: Buffer
         (p) => ({ userId: p.user_id, pose: p.pose }),
       );
       const memberIds = getMembers(row.pair_id).map((m) => m.id);
-      if (isStripComplete(all, memberIds)) {
+      if (isStripComplete(all, memberIds, row.poses)) {
         db.prepare("UPDATE strips SET completed_at = ? WHERE id = ? AND completed_at IS NULL").run(now, stripId);
       }
     })(),

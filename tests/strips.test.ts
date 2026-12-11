@@ -27,6 +27,17 @@ describe("session-complete logic", () => {
     expect(isStripComplete([...four(A), ...four(A)], [A, B])).toBe(false);
     expect(isStripComplete([...four(A), ...four(B)], [A])).toBe(false);
   });
+
+  const n = (u: string, count: number) => Array.from({ length: count }, (_, pose) => ({ userId: u, pose }));
+  it("follows the session's pose count", () => {
+    expect(isStripComplete([...n(A, 2), ...n(B, 2)], [A, B], 2)).toBe(true);
+    expect(isStripComplete([...n(A, 6), ...n(B, 6)], [A, B], 6)).toBe(true);
+    expect(isStripComplete([...n(A, 6), ...n(B, 5)], [A, B], 6)).toBe(false);
+    expect(isStripComplete([...four(A), ...four(B)], [A, B], 6)).toBe(false);
+    // An out-of-range count never counts as complete.
+    expect(isStripComplete([], [A, B], 0)).toBe(false);
+    expect(isStripComplete([...n(A, 7), ...n(B, 7)], [A, B], 7)).toBe(false);
+  });
 });
 
 describe("booth flow", () => {
@@ -82,10 +93,51 @@ describe("booth flow", () => {
     expect(() => createStrip(a.id, poses())).toThrow(/hasn't joined/);
   });
 
-  it("needs all four poses", async () => {
+  it("lets the starter pick 2 to 6 poses, and nothing outside that", async () => {
     const [a] = await pairUp();
-    const r = await stripsPost(req(a, "/api/strips", { method: "POST", body: poseForm(poses().slice(0, 3)) }), undefined);
+    for (const count of [1, 7]) {
+      const r = await stripsPost(req(a, "/api/strips", { method: "POST", body: poseForm(poses(50, count)) }), undefined);
+      expect(r.status).toBe(400);
+    }
+    expect(getOpenStrip(a.id)).toBeNull();
+    const r = await stripsPost(req(a, "/api/strips", { method: "POST", body: poseForm(poses(50, 6)) }), undefined);
+    expect(r.status).toBe(201);
+    const strip = await r.json();
+    expect(strip.poses).toBe(6);
+    expect(strip.left.photoIds).toHaveLength(6);
+    expect(strip.right.photoIds).toEqual([null, null, null, null, null, null]);
+  });
+
+  it("rejects a form with a gap in the pose numbers", async () => {
+    const [a] = await pairUp();
+    const fd = poseForm(poses(50, 2));
+    fd.append("pose3", new Blob([new Uint8Array(makeJpeg())], { type: "image/jpeg" }), "pose3.jpg");
+    const r = await stripsPost(req(a, "/api/strips", { method: "POST", body: fd }), undefined);
     expect(r.status).toBe(400);
+  });
+
+  it("partner must match the starter's pose count", async () => {
+    const [a, b] = await pairUp();
+    const s = createStrip(a.id, poses(50, 2));
+    expect(s.poses).toBe(2);
+    expect(getOpenStrip(b.id)!.poses).toBe(2);
+    for (const count of [4, 3, 1]) {
+      const r = await photosPost(req(b, `/api/strips/${s.id}/photos`, { method: "POST", body: poseForm(poses(90, count)) }), params(s.id));
+      expect(r.status).toBe(400);
+      expect((await r.json()).message).toMatch(/all 2 poses/);
+    }
+    expect(getOpenStrip(b.id)!.status).toBe("waiting");
+    const done = addPartnerPhotos(b.id, s.id, poses(90, 2));
+    expect(done.status).toBe("complete");
+    expect(done.right.photoIds.every(Boolean)).toBe(true);
+    expect(done.right.photoIds).toHaveLength(2);
+  });
+
+  it("defaults to four poses", async () => {
+    const [a, b] = await pairUp();
+    const s = createStrip(a.id, poses());
+    expect(s.poses).toBe(4);
+    expect(() => addPartnerPhotos(b.id, s.id, poses(90, 6))).toThrow(/all 4 poses/);
   });
 
   it("rejects files that aren't real JPEGs, even if they claim to be", async () => {

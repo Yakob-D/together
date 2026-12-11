@@ -43,8 +43,8 @@ export function makeJpeg(shade = 128, size = 32): Buffer {
   return Buffer.from(jpeg.encode({ data, width: size, height: size }, 80).data);
 }
 
-export function poses(shadeBase = 50): Buffer[] {
-  return [0, 1, 2, 3].map((i) => makeJpeg(shadeBase + i * 30));
+export function poses(shadeBase = 50, count = 4): Buffer[] {
+  return Array.from({ length: count }, (_, i) => makeJpeg(shadeBase + i * 30));
 }
 
 type Init = { method?: string; body?: BodyInit; json?: unknown; csrf?: boolean; origin?: string | null; headers?: Record<string, string> };

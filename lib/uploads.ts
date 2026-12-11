@@ -1,8 +1,7 @@
-import { POSES } from "./config";
+import { MAX_POSES } from "./poses";
 import { AppError } from "./errors";
 import { validateJpeg } from "./images";
 
-/** Reads pose0..pose3 from a multipart form and validates each one. */
 const MAX_BODY = 20 * 1024 * 1024;
 
 /** Reads the body but stops at MAX_BODY, even when no Content-Length is sent. */
@@ -32,6 +31,10 @@ async function readCapped(req: Request): Promise<Uint8Array<ArrayBuffer>> {
   return out;
 }
 
+/**
+ * Reads pose0, pose1, ... from a multipart form and validates each one.
+ * How many is checked by the caller against the session's pose count.
+ */
 export async function readPoses(req: Request): Promise<Buffer[]> {
   const body = await readCapped(req);
   let form: FormData;
@@ -41,6 +44,9 @@ export async function readPoses(req: Request): Promise<Buffer[]> {
     throw new AppError(400, "bad_upload", "The upload didn't come through. Please try again.");
   }
   const out: Buffer[] = [];
-  for (let i = 0; i < POSES; i++) out.push(await validateJpeg(form.get(`pose${i}`)));
+  for (let i = 0; i < MAX_POSES && form.has(`pose${i}`); i++) out.push(await validateJpeg(form.get(`pose${i}`)));
+  // Anything past the run we read (pose7, or pose3 after a missing pose2) means a bad upload.
+  const extra = [...form.keys()].some((k) => /^pose\d+$/.test(k) && Number(k.slice(4)) >= out.length);
+  if (extra) throw new AppError(400, "bad_pose_list", "That upload has the wrong number of poses.");
   return out;
 }

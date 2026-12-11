@@ -51,6 +51,7 @@ export function migrateApp(db: DB): void {
       started_by TEXT NOT NULL REFERENCES user(id),
       created_at INTEGER NOT NULL,
       completed_at INTEGER,
+      poses INTEGER NOT NULL DEFAULT 4 CHECK (poses BETWEEN 2 AND 6),
       note TEXT NOT NULL DEFAULT '',
       note_updated_at INTEGER,
       note_updated_by TEXT REFERENCES user(id)
@@ -63,7 +64,7 @@ export function migrateApp(db: DB): void {
       id TEXT PRIMARY KEY,
       strip_id TEXT NOT NULL REFERENCES strips(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES user(id),
-      pose INTEGER NOT NULL CHECK (pose BETWEEN 0 AND 3),
+      pose INTEGER NOT NULL CHECK (pose BETWEEN 0 AND 5),
       storage_key TEXT NOT NULL UNIQUE,
       bytes INTEGER NOT NULL,
       created_at INTEGER NOT NULL,
@@ -82,4 +83,38 @@ export function migrateApp(db: DB): void {
       reset_at INTEGER NOT NULL
     );
   `);
+  upgradeForPoseCount(db);
+}
+
+/**
+ * Databases made before the pose count was selectable have no strips.poses
+ * column and only allow poses 0-3. Add the column (old strips keep 4) and
+ * rebuild the photos table with the wider check. Safe to run on every start.
+ */
+function upgradeForPoseCount(db: DB): void {
+  const cols = db.prepare("PRAGMA table_info(strips)").all() as { name: string }[];
+  const photosSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'photos'").get() as { sql: string }).sql;
+  const needsColumn = !cols.some((c) => c.name === "poses");
+  const needsPhotos = photosSql.includes("BETWEEN 0 AND 3");
+  if (!needsColumn && !needsPhotos) return;
+  db.transaction(() => {
+    if (needsColumn) db.exec("ALTER TABLE strips ADD COLUMN poses INTEGER NOT NULL DEFAULT 4 CHECK (poses BETWEEN 2 AND 6)");
+    if (needsPhotos) {
+      db.exec(`
+        CREATE TABLE photos_new (
+          id TEXT PRIMARY KEY,
+          strip_id TEXT NOT NULL REFERENCES strips(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL REFERENCES user(id),
+          pose INTEGER NOT NULL CHECK (pose BETWEEN 0 AND 5),
+          storage_key TEXT NOT NULL UNIQUE,
+          bytes INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          UNIQUE (strip_id, user_id, pose)
+        );
+        INSERT INTO photos_new SELECT id, strip_id, user_id, pose, storage_key, bytes, created_at FROM photos;
+        DROP TABLE photos;
+        ALTER TABLE photos_new RENAME TO photos;
+      `);
+    }
+  })();
 }
