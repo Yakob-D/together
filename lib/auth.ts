@@ -1,7 +1,15 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { appUrl, authSecret, extraOrigins } from "./config";
 import { getDb, migrateApp } from "./db";
+
+/** Display names: trimmed, single-line, 1 to 40 characters. */
+export function cleanName(name: unknown): string {
+  const clean = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!clean) throw new APIError("BAD_REQUEST", { message: "Please enter your name." });
+  return clean;
+}
 
 function buildOptions(): BetterAuthOptions {
   return {
@@ -47,6 +55,12 @@ function buildOptions(): BetterAuthOptions {
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: { before: async (user) => ({ data: { ...user, name: cleanName(user.name) } }) },
+        update: { before: async (user) => (user.name === undefined ? undefined : { data: { ...user, name: cleanName(user.name) } }) },
       },
     },
     telemetry: { enabled: false },

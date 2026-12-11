@@ -83,3 +83,16 @@ describe("auth", () => {
     expect(s?.user.id).toBe(u.id);
   });
 });
+
+describe("names", () => {
+  beforeEach(async () => {
+    await freshApp();
+  });
+  it("trims and caps display names, and rejects blank ones", async () => {
+    const long = await authPost(authRequest("/sign-up/email", { email: "l@example.com", password: "correct-horse-battery", name: "  " + "x".repeat(200) }, "203.0.113.90"));
+    expect(long.status).toBe(200);
+    expect(((await long.json()).user.name as string).length).toBe(40);
+    const blank = await authPost(authRequest("/sign-up/email", { email: "b2@example.com", password: "correct-horse-battery", name: "   " }, "203.0.113.91"));
+    expect(blank.status).toBe(400);
+  });
+});

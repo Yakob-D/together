@@ -1,36 +1,170 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Halfway: a photo booth for two
 
-## Getting Started
+Halfway is a private photo booth for two people in different places. You take four poses. Later, your person takes their four, with yours shown faintly over their camera as a guide. Halfway puts you side by side on one black-and-white film strip that only the two of you can see.
 
-First, run the development server:
+Built with Next.js 16 (App Router), Tailwind CSS 4, TypeScript, SQLite and Better Auth. Everything runs as one Node.js app, and all data stays on your own disk.
+
+## Run it locally
+
+You need Node.js 20.9 or newer (22 LTS recommended).
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. There's nothing to configure: the database, the photo folder and the session secret are created on first run inside `./data`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Try it with demo accounts** (optional):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run seed
+```
 
-## Learn More
+This makes `alex@example.com` and `sam@example.com` (both with password `halfway-demo`), already paired, with one finished strip. Log in as one in a normal window and the other in a private window to play both sides. Don't run the seed on a real server.
 
-To learn more about Next.js, take a look at the following resources:
+**Test the camera on your phone over Wi-Fi.** Browsers only allow the camera on `https://` or `localhost`. Use `npm run dev:https` (Next.js makes a self-signed certificate), open `https://<your-computer's-IP>:3000` on the phone, accept the certificate warning, and set `TRUSTED_ORIGINS=https://<your-computer's-IP>:3000` in `.env.local` so logins from that address are accepted.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How it works
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. **Sign up** with a first name, email and password.
+2. **Pair up.** One person taps *Make an invite code* and sends the 8-character code (valid 48 hours). The other enters it. Each person belongs to exactly one pair.
+3. **Shoot.** Person A opens the booth, takes four poses (3-second countdown, retake any pose) and saves.
+4. **Your turn.** Person B sees the waiting session on their home screen, opens the booth with A's poses as a faint guide (it can be turned off) and takes their four.
+5. **The strip.** When both halves are in, the strip is finished: A on the left, B on the right, four rows, black and white, with the date and an optional note at the bottom. *Download strip* saves it as a JPEG.
+6. **Memories** lists every finished strip. Either person can edit the note or delete a strip (after a confirmation). Deleting removes it for both, permanently, files included.
 
-## Deploy on Vercel
+## Scripts
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server on http://localhost:3000 |
+| `npm run dev:https` | Same, over https with a self-signed certificate (for phones on your network) |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run seed` | Demo accounts and one strip |
+| `npm run backup` | Consistent backup of the database and photos (see below) |
+| `npm test` | Unit and integration tests (Vitest) |
+| `npm run test:e2e` | Browser test of the whole two-person flow (Playwright, fake camera) |
+| `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
+| `npm run check` | Typecheck, lint and tests together |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The end-to-end test uses a locally installed Google Chrome if it finds one, else run `npx playwright install chromium` once.
+
+## Configuration
+
+Every setting has a working default; see `.env.example`. Copy it to `.env.local` (development) or `.env` / your service's environment (production) to change anything.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `APP_URL` | `http://localhost:3000` | The exact address people use. **Set this in production** (`https://booth.example.com`). Logins from other origins are refused. |
+| `TRUSTED_ORIGINS` | empty | Extra allowed origins, comma separated |
+| `DATA_DIR` | `./data` | Where the database and photos live |
+| `BETTER_AUTH_SECRET` | generated | Session signing secret. If unset, a random one is created in `DATA_DIR/.auth-secret` |
+| `IP_HEADERS` | `x-forwarded-for` | Header with the real client IP, for rate limiting behind a proxy |
+
+## Where your data lives
+
+Everything is in `DATA_DIR` (default `./data`):
+
+```
+data/
+├── halfway.db        SQLite database: accounts, password hashes, sessions, pairs, strips, notes
+├── halfway.db-wal    SQLite write-ahead log (part of the database, keep it with the .db)
+├── .auth-secret      session signing secret (only if BETTER_AUTH_SECRET isn't set)
+└── photos/
+    └── 3f/3f2c…-….jpg  one file per pose, names are random and made by the server
+```
+
+Photos are never in `public/` and have no public URL. The only way to get one is `GET /api/photos/<id>`, which checks that you are logged in and belong to the pair that owns it. Anyone else gets a 404.
+
+## Back up and restore
+
+The safe way, while the app is running:
+
+```bash
+npm run backup                     # writes ./backups/halfway-<date>/
+npm run backup -- /mnt/backup-disk # or anywhere else
+```
+
+This uses SQLite's online backup API (consistent even during writes) and copies the photos and secret. To keep copies off the server, sync that folder somewhere else, for example nightly with cron:
+
+```cron
+15 3 * * * cd /srv/halfway && DATA_DIR=/srv/halfway/data npm run backup -- /srv/backups && rclone sync /srv/backups remote:halfway-backups
+```
+
+Backups contain private photos and password hashes, so keep them somewhere private (an encrypted disk, or `rclone` with an encrypted remote).
+
+**Restore:** stop the app, replace the contents of `DATA_DIR` with a backup folder's contents (`halfway.db`, `photos/`, `.auth-secret`), start the app.
+
+## Deploy (a cheap server with HTTPS)
+
+The camera needs HTTPS, and the app needs a persistent disk (SQLite file plus photo folder). So use a small VPS or any host with a persistent volume. Serverless platforms with no disk (such as Vercel) are not a fit.
+
+A simple path, about €4 to $6 a month: a small Ubuntu VPS (Hetzner, DigitalOcean, Vultr, etc.), a domain name, and [Caddy](https://caddyserver.com) for automatic HTTPS.
+
+1. **Point a domain** (for example `booth.example.com`) at the server's IP with an A record.
+2. **Install Node.js 22 and build tools** (build tools are only needed if no prebuilt SQLite binary matches your platform):
+   ```bash
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -
+   sudo apt-get install -y nodejs build-essential python3
+   ```
+3. **Get the app and build it:**
+   ```bash
+   sudo useradd --system --create-home --home-dir /srv/halfway halfway
+   sudo -u halfway git clone <your-repo-url> /srv/halfway/app
+   cd /srv/halfway/app
+   sudo -u halfway npm ci
+   sudo -u halfway npm run build
+   ```
+4. **Run it as a service.** Create `/etc/systemd/system/halfway.service`:
+   ```ini
+   [Unit]
+   Description=Halfway photo booth
+   After=network.target
+
+   [Service]
+   User=halfway
+   WorkingDirectory=/srv/halfway/app
+   Environment=NODE_ENV=production
+   Environment=PORT=3000
+   Environment=HOSTNAME=127.0.0.1
+   Environment=APP_URL=https://booth.example.com
+   Environment=DATA_DIR=/srv/halfway/data
+   ExecStart=/usr/bin/npm start
+   Restart=always
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   Then `sudo systemctl enable --now halfway`.
+5. **HTTPS with Caddy.** Install Caddy (`sudo apt install caddy`) and put this in `/etc/caddy/Caddyfile`:
+   ```
+   booth.example.com {
+       reverse_proxy 127.0.0.1:3000
+   }
+   ```
+   Run `sudo systemctl reload caddy`. Caddy gets and renews the certificate on its own and sets `X-Forwarded-For`, which the rate limiter uses.
+6. **Back up** with the cron line above.
+
+To update: `git pull && npm ci && npm run build && sudo systemctl restart halfway`. Tables are created or updated automatically on start.
+
+## Security and privacy
+
+- Passwords are hashed by Better Auth (scrypt). Sessions are random tokens stored in the database, in `HttpOnly`, `SameSite=Lax` cookies that are also `Secure` when `APP_URL` is https.
+- Every API route and page checks the session, and every query about strips or photos is scoped to the caller's pair. Guessing another pair's IDs returns 404 (IDs are random UUIDs anyway).
+- CSRF: auth endpoints use Better Auth's origin checks. The app's own write endpoints require same-origin `Origin`/`Sec-Fetch-Site` and a custom `x-halfway-csrf` header that other sites cannot send.
+- Rate limits (stored in SQLite, so they survive restarts): log in 5 per minute and sign up 5 per 10 minutes per IP; invite codes 10 tries per 15 minutes per account and 30 per IP; uploads 30 per hour per account.
+- Uploads: exactly four `image/jpeg` files per request, each up to 4 MB, checked by their actual bytes (JPEG markers and a valid frame header) and the whole body capped at 20 MB. Storage names are generated on the server.
+- Deleting a strip removes the database rows and records the photo files to delete in the same transaction, then removes the files. If removing a file fails, it is retried automatically on the next delete or restart, so nothing is left behind and nothing deleted stays viewable.
+- Security headers: no framing, `nosniff`, same-origin referrer, camera allowed only for this site. Photos are served with `Cache-Control: private, no-store`.
+
+## Choices made where the brief was open
+
+See [docs/DECISIONS.md](docs/DECISIONS.md) for the stack and the reasoning. The short list of assumptions:
+
+- Photos are stored already black and white, square (720×720), and mirrored like the preview. The strip is drawn in the browser from those photos.
+- Only one session can wait for a partner at a time. Either person can delete a waiting session to start over.
+- The strip's date is the day it was finished (when the second person saved).
+- Invite codes last 48 hours, and a fresh one is made automatically after that. A pending invite can be cancelled. Once paired, there's no unpairing (not asked for, and it would raise questions about shared strips).
+- The note is up to 280 characters and can be edited before or after the strip is finished.
+- Names are first names (up to 40 characters) and are printed on the strip.

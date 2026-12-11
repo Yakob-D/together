@@ -120,3 +120,30 @@ describe("booth flow", () => {
     expect(() => updateNote(a.id, s.id, "x".repeat(281))).toThrow(/under 280/);
   });
 });
+
+describe("upload size cap without Content-Length", () => {
+  beforeEach(async () => {
+    await freshApp();
+  });
+  it("stops reading a streamed body past the cap", async () => {
+    const [a] = await pairUp();
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent++ > 25) c.close();
+        else c.enqueue(chunk);
+      },
+    });
+    const r = new Request("http://localhost:3000/api/strips", {
+      method: "POST",
+      body: stream,
+      // @ts-expect-error duplex is needed for streamed bodies in Node
+      duplex: "half",
+      headers: { cookie: a.cookie, "x-halfway-csrf": "1", origin: "http://localhost:3000", "content-type": "multipart/form-data; boundary=x" },
+    });
+    const res = await stripsPost(r, undefined);
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(25);
+  });
+});
