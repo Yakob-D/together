@@ -13,7 +13,7 @@ const SCALE = 2;
 const SIDE = 48; // film edge with sprocket holes
 const CELL = 330;
 const GAP = 14;
-const HEAD = 64;
+const HEAD = 76;
 const W = SIDE * 2 + CELL * 2 + GAP;
 const FILM = "#0d0d0d";
 const PAPER = "#f4efe6";
@@ -67,11 +67,11 @@ export async function drawStrip(canvas: HTMLCanvasElement, input: StripDrawInput
   const [left, right] = await Promise.all([Promise.all(input.leftUrls.map(loadImage)), Promise.all(input.rightUrls.map(loadImage))]);
 
   const measure = document.createElement("canvas").getContext("2d")!;
-  measure.font = `500 22px ${display}`;
+  measure.font = `500 28px ${display}`;
   const noteLines = input.note.trim() ? wrap(measure, input.note.trim(), W - SIDE * 2 - 20, 4) : [];
 
   const photosH = CELL * 4 + GAP * 3;
-  const footH = 44 + 22 + (noteLines.length ? 22 + noteLines.length * 30 : 0) + 56;
+  const footH = 52 + 26 + (noteLines.length ? 18 + noteLines.length * 38 : 0) + 64;
   const H = HEAD + photosH + footH;
 
   canvas.width = W * SCALE;
@@ -93,12 +93,12 @@ export async function drawStrip(canvas: HTMLCanvasElement, input: StripDrawInput
 
   // Names over each column.
   ctx.fillStyle = "rgba(244,239,230,0.85)";
-  ctx.font = `600 15px ${mono}`;
+  ctx.font = `600 22px ${mono}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   setSpacing(ctx, 4);
-  ctx.fillText(input.leftName.toUpperCase().slice(0, 18), SIDE + CELL / 2, 42);
-  ctx.fillText(input.rightName.toUpperCase().slice(0, 18), SIDE + CELL + GAP + CELL / 2, 42);
+  ctx.fillText(input.leftName.toUpperCase().slice(0, 18), SIDE + CELL / 2, 50);
+  ctx.fillText(input.rightName.toUpperCase().slice(0, 18), SIDE + CELL + GAP + CELL / 2, 50);
 
   // Photos, already black and white.
   for (let row = 0; row < 4; row++) {
@@ -113,32 +113,32 @@ export async function drawStrip(canvas: HTMLCanvasElement, input: StripDrawInput
         ctx.fillStyle = "#1f1f1f";
         ctx.fillRect(x, y, CELL, CELL);
         ctx.fillStyle = "rgba(244,239,230,0.35)";
-        ctx.font = `500 13px ${mono}`;
+        ctx.font = `500 18px ${mono}`;
         ctx.fillText("WAITING", x + CELL / 2, y + CELL / 2 + 4);
       }
     });
   }
 
   // Footer: date, note, mark.
-  let y = HEAD + photosH + 44;
+  let y = HEAD + photosH + 60;
   ctx.fillStyle = PAPER;
-  ctx.font = `600 18px ${mono}`;
+  ctx.font = `600 26px ${mono}`;
   setSpacing(ctx, 6);
   const date = new Date(input.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
   ctx.fillText(date, W / 2, y);
   if (noteLines.length) {
-    y += 22;
+    y += 18;
     setSpacing(ctx, 0);
-    ctx.font = `500 22px ${display}`;
+    ctx.font = `500 28px ${display}`;
     ctx.fillStyle = "rgba(244,239,230,0.9)";
     for (const line of noteLines) {
-      y += 30;
+      y += 38;
       ctx.fillText(line, W / 2, y);
     }
   }
-  ctx.font = `600 11px ${mono}`;
-  setSpacing(ctx, 5);
+  ctx.font = `600 15px ${mono}`;
+  setSpacing(ctx, 6);
   ctx.fillStyle = "rgba(244,239,230,0.4)";
-  ctx.fillText("HALFWAY", W / 2, H - 22);
+  ctx.fillText("HALFWAY", W / 2, H - 26);
   setSpacing(ctx, 0);
 }

@@ -8,6 +8,8 @@ import { btn, Notice } from "./ui";
 
 function friendly(err: { status?: number; message?: string; code?: string } | null, mode: "login" | "signup"): string {
   if (!err) return "Something went wrong. Please try again.";
+  if (err.status === 403)
+    return "This address isn't allowed to log in. Open Halfway from its main address (the APP_URL setting), or add this one to TRUSTED_ORIGINS.";
   if (err.status === 429) return "Too many tries. Please wait a minute and try again.";
   if (err.code === "USER_ALREADY_EXISTS" || err.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL")
     return "There's already an account with that email. Try logging in.";

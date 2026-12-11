@@ -38,15 +38,15 @@ async function Home() {
       </div>
 
       {!open && (
-        <Card className="relative overflow-hidden bg-film text-paper">
+        <div className="relative overflow-hidden rounded-3xl bg-film p-6 text-paper shadow-[0_24px_50px_-24px_rgba(0,0,0,0.6)]">
           <div className="sprockets absolute inset-y-4 right-2 w-3.5 opacity-60" />
-          <Eyebrow>Ready when you are</Eyebrow>
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-paper/60">Ready when you are</p>
           <h2 className="mt-2 max-w-xs font-display text-3xl font-extrabold leading-tight">Start a strip for {partner}.</h2>
           <p className="mt-2 max-w-sm text-paper/70">Strike four poses. {partner} takes theirs whenever they&apos;re ready, and the strip comes together.</p>
-          <ButtonLink href="/booth" className="mt-6 bg-paper !text-ink hover:bg-white">
+          <ButtonLink href="/booth" className="mt-6 !bg-paper !text-ink hover:!bg-white">
             Step into the booth
           </ButtonLink>
-        </Card>
+        </div>
       )}
 
       {open && open.startedByMe && (

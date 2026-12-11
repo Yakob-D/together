@@ -96,12 +96,16 @@ export function StripDetail({ strip }: { strip: StripView }) {
   return (
     <div className="grid gap-8 md:grid-cols-[minmax(0,340px)_1fr] md:items-start">
       <div className="relative mx-auto w-full max-w-[340px]">
-        {!drawn && <div className="absolute inset-0 animate-pulse rounded-md bg-film/90" style={{ aspectRatio: "770/1700" }} />}
+        {!drawn && (
+          <div className="flex w-full animate-pulse items-center justify-center rounded-md bg-film/90" style={{ aspectRatio: "770/1690" }}>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-paper/60">Developing…</span>
+          </div>
+        )}
         <canvas
           ref={canvasRef}
           role="img"
           aria-label={`Photo strip of ${strip.left.member.name} and ${strip.right.member.name}`}
-          className="w-full rounded-md shadow-[0_30px_60px_-25px_rgba(0,0,0,0.55)]"
+          className={`w-full rounded-md shadow-[0_30px_60px_-25px_rgba(0,0,0,0.55)] ${drawn ? "" : "hidden"}`}
         />
       </div>
 

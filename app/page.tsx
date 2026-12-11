@@ -31,7 +31,7 @@ function DemoStrip() {
           <div key={`r${i}`} className="aspect-square rounded-[2px]" style={{ background: `radial-gradient(circle at 60% 40%, ${b}, ${a})` }} />,
         ])}
       </div>
-      <p className="mt-3 text-center font-mono text-[9px] tracking-[0.25em] text-paper/70">11 DEC 2026</p>
+      <p className="mt-3 text-center font-mono text-[9px] tracking-[0.25em] text-paper/70">YOU + THEM</p>
     </div>
   );
 }

@@ -9,7 +9,12 @@ function buildOptions(): BetterAuthOptions {
     baseURL: appUrl(),
     secret: authSecret(),
     database: getDb(),
-    trustedOrigins: [appUrl(), ...extraOrigins()],
+    trustedOrigins: [
+      appUrl(),
+      ...extraOrigins(),
+      // In development, any local port works (e.g. `next dev -p 3001`).
+      ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:*", "http://127.0.0.1:*", "https://localhost:*"]),
+    ],
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 
 /** Where the SQLite database and photo files live. */
 export function dataDir(): string {
-  return path.resolve(process.env.DATA_DIR || path.join(process.cwd(), "data"));
+  return path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR || path.join(/*turbopackIgnore: true*/ process.cwd(), "data"));
 }
 
 export function photosDir(): string {

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "seed": "tsx scripts/seed.ts",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "dev:https": "next dev --experimental-https"
   },
   "dependencies": {
     "better-auth": "^1.7.30",
