@@ -2,7 +2,7 @@ import type { StripView } from "@/lib/strips";
 
 /** Small HTML version of a strip, used in lists. */
 export function MiniStrip({ strip, className = "" }: { strip: StripView; className?: string }) {
-  const rows = [0, 1, 2, 3];
+  const rows = Array.from({ length: strip.poses }, (_, i) => i);
   return (
     <div className={`relative rounded-[5px] bg-film px-4 py-3 ${className}`}>
       <div className="sprockets absolute inset-y-2 left-0.5 w-3 opacity-80" style={{ backgroundSize: "12px 12px" }} />
@@ -27,7 +27,12 @@ export function MiniStrip({ strip, className = "" }: { strip: StripView; classNa
 
 export function PoseThumbs({ ids, label }: { ids: (string | null)[]; label: string }) {
   return (
-    <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-film p-1.5" aria-label={label} role="img">
+    <div
+      className="grid gap-1.5 rounded-xl bg-film p-1.5"
+      style={{ gridTemplateColumns: `repeat(${ids.length}, minmax(0, 1fr))` }}
+      aria-label={label}
+      role="img"
+    >
       {ids.map((pid, i) =>
         pid ? (
           // eslint-disable-next-line @next/next/no-img-element

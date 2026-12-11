@@ -57,7 +57,7 @@ export default function Landing() {
             One strip.
           </h1>
           <p className="mt-6 max-w-md text-lg leading-relaxed text-ink-soft">
-            You take four poses. Later, they take theirs, with yours as a faint guide. Halfway prints you side by side, in black and
+            You take two to six poses. Later, they take theirs, with yours as a faint guide. Halfway prints you side by side, in black and
             white, and keeps every strip just for the two of you.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -71,7 +71,7 @@ export default function Landing() {
               <span className="block font-display text-2xl font-extrabold text-ink">01</span>Pair with a code
             </li>
             <li>
-              <span className="block font-display text-2xl font-extrabold text-ink">02</span>Shoot your four
+              <span className="block font-display text-2xl font-extrabold text-ink">02</span>Shoot your poses
             </li>
             <li>
               <span className="block font-display text-2xl font-extrabold text-ink">03</span>Keep the strip

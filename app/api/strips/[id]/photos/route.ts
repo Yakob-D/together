@@ -6,7 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Person B adds their four poses; this completes the strip. */
+/** Person B adds as many poses as A took; this completes the strip. */
 export const POST = route<Ctx>(async (req, { params }) => {
   const user = await requireUserFromHeaders(req.headers);
   const { id } = await params;

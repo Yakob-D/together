@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { drawStrip } from "@/lib/strip-render";
+import { drawStrip, stripAspectRatio } from "@/lib/strip-render";
+import { poseWord } from "@/lib/poses";
 import type { StripView } from "@/lib/strips";
 import { btn, Notice } from "./ui";
 
@@ -97,7 +98,7 @@ export function StripDetail({ strip }: { strip: StripView }) {
     <div className="grid gap-8 md:grid-cols-[minmax(0,340px)_1fr] md:items-start">
       <div className="relative mx-auto w-full max-w-[340px]">
         {!drawn && (
-          <div className="flex w-full animate-pulse items-center justify-center rounded-md bg-film/90" style={{ aspectRatio: "770/1690" }}>
+          <div className="flex w-full animate-pulse items-center justify-center rounded-md bg-film/90" style={{ aspectRatio: stripAspectRatio(strip.poses) }}>
             <span className="font-mono text-xs uppercase tracking-[0.2em] text-paper/60">Developing…</span>
           </div>
         )}
@@ -116,11 +117,11 @@ export function StripDetail({ strip }: { strip: StripView }) {
           </button>
         ) : strip.myTurn ? (
           <a href={`/booth/${strip.id}`} className={`${btn.primary} w-full`}>
-            Take your four
+            Take your {poseWord(strip.poses)}
           </a>
         ) : (
           <Notice>
-            Waiting for {partner} to take their four. The strip finishes itself when they do.
+            Waiting for {partner} to take their {poseWord(strip.poses)}. The strip finishes itself when they do.
           </Notice>
         )}
 

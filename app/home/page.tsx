@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-header";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { InviteWaiting, PairSetup } from "@/components/pair-setup";
 import { MiniStrip, PoseThumbs } from "@/components/mini-strip";
+import { poseWord } from "@/lib/poses";
 import { ButtonLink, Card, Eyebrow, PageLoading, formatDay } from "@/components/ui";
 import { requireUser } from "@/lib/page-auth";
 import { getPairState } from "@/lib/pairs";
@@ -42,7 +43,7 @@ async function Home() {
           <div className="sprockets absolute inset-y-4 right-2 w-3.5 opacity-60" />
           <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-paper/60">Ready when you are</p>
           <h2 className="mt-2 max-w-xs font-display text-3xl font-extrabold leading-tight">Start a strip for {partner}.</h2>
-          <p className="mt-2 max-w-sm text-paper/70">Strike four poses. {partner} takes theirs whenever they&apos;re ready, and the strip comes together.</p>
+          <p className="mt-2 max-w-sm text-paper/70">Pick two to six poses and strike them. {partner} takes theirs whenever they&apos;re ready, and the strip comes together.</p>
           <ButtonLink href="/booth" className="mt-6 !bg-paper !text-ink hover:!bg-white">
             Step into the booth
           </ButtonLink>
@@ -53,11 +54,11 @@ async function Home() {
         <Card>
           <AutoRefresh everyMs={10000} />
           <Eyebrow>Waiting on {partner}</Eyebrow>
-          <h2 className="mt-2 font-display text-2xl font-extrabold">Your four are in.</h2>
+          <h2 className="mt-2 font-display text-2xl font-extrabold">Your {poseWord(open.poses)} are in.</h2>
           <p className="mb-4 mt-1 text-ink-soft">
             {partner} hasn&apos;t taken their half yet. When they do, the strip lands in Memories.
           </p>
-          <PoseThumbs ids={open.left.photoIds} label="Your four poses" />
+          <PoseThumbs ids={open.left.photoIds} label={`Your ${poseWord(open.poses)} poses`} />
           <Link href={`/strips/${open.id}`} className="mt-4 inline-block text-sm font-semibold underline underline-offset-4">
             View or delete this session
           </Link>
@@ -67,11 +68,13 @@ async function Home() {
       {open && open.myTurn && (
         <Card className="border-2 border-ink">
           <Eyebrow>Your turn · started {formatDay(open.createdAt)}</Eyebrow>
-          <h2 className="mt-2 font-display text-2xl font-extrabold">{partner} left you four poses.</h2>
+          <h2 className="mt-2 font-display text-2xl font-extrabold">
+            {partner} left you {poseWord(open.poses)} poses.
+          </h2>
           <p className="mb-4 mt-1 text-ink-soft">Match them, mirror them, or do your own thing.</p>
-          <PoseThumbs ids={open.left.photoIds} label={`${partner}'s four poses`} />
+          <PoseThumbs ids={open.left.photoIds} label={`${partner}'s ${poseWord(open.poses)} poses`} />
           <ButtonLink href={`/booth/${open.id}`} className="mt-5 w-full sm:w-auto">
-            Take your four
+            Take your {poseWord(open.poses)}
           </ButtonLink>
         </Card>
       )}

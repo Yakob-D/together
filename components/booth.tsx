@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
+import { DEFAULT_POSES, POSE_CHOICES, poseWord } from "@/lib/poses";
 import { btn, Notice } from "./ui";
 
-type Props = { mode: "start"; partnerName: string } | { mode: "join"; stripId: string; ghostIds: string[]; partnerName: string };
+type Props =
+  | { mode: "start"; partnerName: string }
+  | { mode: "join"; stripId: string; ghostIds: string[]; partnerName: string; poses: number };
 type Shot = { blob: Blob; url: string };
 type Phase = "live" | "countdown" | "review" | "summary" | "saving";
 type CamState = { status: "starting" } | { status: "ready" } | { status: "error"; message: string };
 
-const POSES = 4;
 const SIZE = 720; // stored photo is SIZE x SIZE
 const COUNTDOWN = 3;
 
@@ -53,7 +55,9 @@ export function Booth(props: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cam, setCam] = useState<CamState>({ status: "starting" });
-  const [shots, setShots] = useState<(Shot | null)[]>(() => Array(POSES).fill(null));
+  // The starter picks the pose count; the partner matches it.
+  const [poseCount, setPoseCount] = useState(props.mode === "join" ? props.poses : DEFAULT_POSES);
+  const [shots, setShots] = useState<(Shot | null)[]>(() => Array(poseCount).fill(null));
   const [current, setCurrent] = useState(0);
   const [phase, setPhase] = useState<Phase>("live");
   const [count, setCount] = useState(COUNTDOWN);
@@ -162,6 +166,13 @@ export function Booth(props: Props) {
     }
   }
 
+  function choosePoseCount(n: number) {
+    if (shots.some(Boolean)) return; // locked once the first photo is taken
+    setPoseCount(n);
+    setShots(Array(n).fill(null));
+    setCurrent(0);
+  }
+
   function retake(i: number) {
     setCurrent(i);
     setSaveError(null);
@@ -189,6 +200,8 @@ export function Booth(props: Props) {
   const shown = shots[current];
   const showVideo = phase === "live" || phase === "countdown";
   const done = shots.filter(Boolean).length;
+  const word = poseWord(poseCount);
+  const canChoose = props.mode === "start" && done === 0 && phase === "live";
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
@@ -197,9 +210,32 @@ export function Booth(props: Props) {
           ← Leave booth
         </Link>
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted" aria-live="polite">
-          {phase === "summary" || phase === "saving" ? `${done} of ${POSES} ready` : `Pose ${current + 1} of ${POSES}`}
+          {phase === "summary" || phase === "saving" ? `${done} of ${poseCount} ready` : `Pose ${current + 1} of ${poseCount}`}
         </p>
       </div>
+
+      {canChoose && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p id="pose-count-label" className="text-sm font-semibold">
+            How many poses?
+          </p>
+          <div role="radiogroup" aria-labelledby="pose-count-label" className="flex gap-1 rounded-full bg-paper-deep p-1">
+            {POSE_CHOICES.map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={n === poseCount}
+                aria-label={`${n} poses`}
+                onClick={() => choosePoseCount(n)}
+                className={`h-9 w-9 rounded-full font-mono text-sm font-semibold transition ${n === poseCount ? "bg-ink text-paper" : "text-ink-soft hover:bg-paper"}`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Viewfinder */}
       <div className={`relative aspect-square w-full overflow-hidden rounded-[28px] bg-film shadow-xl ${phase === "summary" || phase === "saving" ? "hidden" : ""}`}>
@@ -291,7 +327,7 @@ export function Booth(props: Props) {
       {(phase === "summary" || phase === "saving") && (
         <div>
           <h1 className="font-display text-3xl font-extrabold tracking-tight">Looking good.</h1>
-          <p className="mt-1 text-ink-soft">Tap any pose to retake it. Saving sends your four to {props.mode === "start" ? props.partnerName : "the strip"}.</p>
+          <p className="mt-1 text-ink-soft">Tap any pose to retake it. Saving sends your {word} to {props.mode === "start" ? props.partnerName : "the strip"}.</p>
           <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-film p-2">
             {shots.map((s, i) => (
               <button
@@ -316,14 +352,14 @@ export function Booth(props: Props) {
             </div>
           )}
           <button type="button" onClick={save} disabled={phase === "saving"} className={`${btn.primary} mt-5 w-full`}>
-            {phase === "saving" ? "Saving your four…" : saveError ? "Try saving again" : props.mode === "start" ? `Save & send to ${props.partnerName}` : "Save & finish the strip"}
+            {phase === "saving" ? `Saving your ${word}…` : saveError ? "Try saving again" : props.mode === "start" ? `Save & send to ${props.partnerName}` : "Save & finish the strip"}
           </button>
         </div>
       )}
 
       {/* progress */}
       {phase !== "summary" && phase !== "saving" && (
-        <div className="mt-6 grid grid-cols-4 gap-2" aria-label="Your poses so far">
+        <div className="mt-6 grid gap-2" style={{ gridTemplateColumns: `repeat(${poseCount}, minmax(0, 1fr))` }} aria-label="Your poses so far">
           {shots.map((s, i) => (
             <button
               key={i}

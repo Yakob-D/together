@@ -18,6 +18,11 @@ const W = SIDE * 2 + CELL * 2 + GAP;
 const FILM = "#0d0d0d";
 const PAPER = "#f4efe6";
 
+/** Width/height of a strip with this many rows and no note, for the loading placeholder. */
+export function stripAspectRatio(rows: number): string {
+  return `${W}/${HEAD + CELL * rows + GAP * (rows - 1) + 52 + 26 + 64}`;
+}
+
 function cssFont(varName: string, fallback: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
   return v || fallback;
@@ -70,7 +75,8 @@ export async function drawStrip(canvas: HTMLCanvasElement, input: StripDrawInput
   measure.font = `500 28px ${display}`;
   const noteLines = input.note.trim() ? wrap(measure, input.note.trim(), W - SIDE * 2 - 20, 4) : [];
 
-  const photosH = CELL * 4 + GAP * 3;
+  const rows = Math.max(left.length, right.length);
+  const photosH = CELL * rows + GAP * (rows - 1);
   const footH = 52 + 26 + (noteLines.length ? 18 + noteLines.length * 38 : 0) + 64;
   const H = HEAD + photosH + footH;
 
@@ -101,7 +107,7 @@ export async function drawStrip(canvas: HTMLCanvasElement, input: StripDrawInput
   ctx.fillText(input.rightName.toUpperCase().slice(0, 18), SIDE + CELL + GAP + CELL / 2, 50);
 
   // Photos, already black and white.
-  for (let row = 0; row < 4; row++) {
+  for (let row = 0; row < rows; row++) {
     const y = HEAD + row * (CELL + GAP);
     [left[row], right[row]].forEach((img, col) => {
       const x = SIDE + col * (CELL + GAP);

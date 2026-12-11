@@ -8,7 +8,7 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Halfway · a photo booth for two", template: "%s · Halfway" },
-  description: "A private photo booth for two people in two places. Take your four, they take theirs, and meet halfway on one strip.",
+  description: "A private photo booth for two people in two places. Take your poses, they take theirs, and meet halfway on one strip.",
   robots: { index: false, follow: false },
 };
 

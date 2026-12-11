@@ -9,7 +9,7 @@ export const GET = route(async (req) => {
   return json({ open: getOpenStrip(user.id), memories: listMemories(user.id) });
 });
 
-/** Person A saves their four poses and starts a session. */
+/** Person A saves their poses (2 to 6, their choice) and starts a session. */
 export const POST = route(async (req) => {
   const user = await requireUserFromHeaders(req.headers);
   rateLimit(`upload:${user.id}`, 30, 60 * 60 * 1000);

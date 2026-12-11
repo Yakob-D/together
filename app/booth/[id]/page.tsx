@@ -26,6 +26,7 @@ async function JoinBooth({ params }: { params: Promise<{ id: string }> }) {
       mode="join"
       stripId={strip.id}
       partnerName={strip.left.member.name}
+      poses={strip.poses}
       ghostIds={strip.left.photoIds.filter((p): p is string => !!p)}
     />
   );

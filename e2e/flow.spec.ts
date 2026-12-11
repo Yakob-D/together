@@ -22,8 +22,8 @@ async function newUser(browser: Browser, name: string, email: string) {
   return page;
 }
 
-async function shootFour(page: Page, retakeSecond = false) {
-  for (let i = 0; i < 4; i++) {
+async function shootPoses(page: Page, count: number, retakeSecond = false) {
+  for (let i = 0; i < count; i++) {
     const shutter = page.getByRole("button", { name: `Take pose ${i + 1}` });
     await expect(shutter).toBeEnabled();
     await shutter.click();
@@ -72,12 +72,19 @@ test("two people pair, shoot, keep, edit and delete a strip", async ({ browser }
   await expect(a.getByText("No strips yet.")).toBeVisible();
   await snap(a, "04-paired-home");
 
-  // 3. A shoots four (retaking pose 2) and saves
+  // 3. A picks three poses (instead of the default four), shoots them (retaking pose 2) and saves
   await a.getByRole("link", { name: "Step into the booth" }).click();
   await a.waitForURL("**/booth");
   await expect(a.getByRole("button", { name: "Take pose 1" })).toBeEnabled({ timeout: 20_000 });
+  await expect(a.getByRole("radio", { name: "4 poses" })).toHaveAttribute("aria-checked", "true");
+  await expect(a.getByText("Pose 1 of 4")).toBeVisible();
+  await a.getByRole("radio", { name: "3 poses" }).click();
+  await expect(a.getByRole("radio", { name: "3 poses" })).toHaveAttribute("aria-checked", "true");
+  await expect(a.getByText("Pose 1 of 3")).toBeVisible();
   await snap(a, "05-booth-live");
-  await shootFour(a, true);
+  await shootPoses(a, 3, true);
+  // The picker locks once shooting has started
+  await expect(a.getByRole("radiogroup")).toHaveCount(0);
   await snap(a, "06-booth-review");
   await a.getByRole("button", { name: "Save & send to Sam" }).click();
   await a.waitForURL(/\/strips\/[0-9a-f-]{36}$/);
@@ -89,18 +96,21 @@ test("two people pair, shoot, keep, edit and delete a strip", async ({ browser }
   // A can't start a second session while one is waiting
   await a.goto("/booth");
   await a.waitForURL("**/home");
-  await expect(a.getByText("Your four are in.")).toBeVisible();
+  await expect(a.getByText("Your three are in.")).toBeVisible();
 
   // 4. B sees the waiting session and shoots with the ghost guide
   await b.reload();
-  await expect(b.getByText("Alex left you four poses.")).toBeVisible();
+  await expect(b.getByText("Alex left you three poses.")).toBeVisible();
   await snap(b, "08-b-your-turn");
-  await b.getByRole("link", { name: "Take your four" }).click();
+  await b.getByRole("link", { name: "Take your three" }).click();
   await b.waitForURL(`**/booth/${stripId}`);
   await expect(b.getByRole("button", { name: "Guide on" })).toBeVisible();
   await expect(b.getByRole("button", { name: "Take pose 1" })).toBeEnabled({ timeout: 20_000 });
+  // B matches A's count and gets no picker
+  await expect(b.getByText("Pose 1 of 3")).toBeVisible();
+  await expect(b.getByRole("radiogroup")).toHaveCount(0);
   await snap(b, "09-b-booth-ghost");
-  await shootFour(b);
+  await shootPoses(b, 3);
   await b.getByRole("button", { name: "Save & finish the strip" }).click();
   await b.waitForURL(`**/strips/${stripId}?fresh=1`);
   await expect(b.getByRole("heading", { name: "It's a strip!" })).toBeVisible();
@@ -132,6 +142,13 @@ test("two people pair, shoot, keep, edit and delete a strip", async ({ browser }
   await a.getByLabel("Memory note").fill("First strip from two cities ♥");
   await a.getByRole("button", { name: "Save note" }).click();
   await expect(a.getByRole("button", { name: "Saved ✓" })).toBeVisible();
+
+  // The finished strip has three rows on each side
+  const shape = await a.evaluate(async (id) => {
+    const r = await (await fetch(`/api/strips/${id}`)).json();
+    return [r.poses, r.left.photoIds.length, r.right.photoIds.filter(Boolean).length];
+  }, stripId);
+  expect(shape).toEqual([3, 3, 3]);
 
   // 7. An outsider gets nothing
   const eve = await newUser(browser, "Eve", `eve${stamp}@example.com`);
