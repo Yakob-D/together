@@ -1,69 +1,86 @@
-import Image from "next/image";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import { ButtonLink, Logo } from "@/components/ui";
+import { currentUser } from "@/lib/page-auth";
 
-export default function Home() {
+async function SignedInRedirect() {
+  if (await currentUser()) redirect("/home");
+  return null;
+}
+
+const tones = [
+  ["#2b2b2b", "#8a8a8a"],
+  ["#555", "#c9c9c9"],
+  ["#1c1c1c", "#6d6d6d"],
+  ["#3d3d3d", "#b4b4b4"],
+];
+
+function DemoStrip() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div aria-hidden className="relative mx-auto w-[220px] rotate-[3deg] rounded-md bg-film px-7 pb-5 pt-4 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.45)]">
+      <div className="sprockets absolute inset-y-3 left-1.5 w-3.5" />
+      <div className="sprockets absolute inset-y-3 right-1.5 w-3.5" />
+      <div className="mb-2 flex justify-between font-mono text-[9px] tracking-[0.2em] text-paper/70">
+        <span>YOU</span>
+        <span>THEM</span>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {tones.flatMap(([a, b], i) => [
+          <div key={`l${i}`} className="aspect-square rounded-[2px]" style={{ background: `radial-gradient(circle at 40% 35%, ${b}, ${a})` }} />,
+          <div key={`r${i}`} className="aspect-square rounded-[2px]" style={{ background: `radial-gradient(circle at 60% 40%, ${b}, ${a})` }} />,
+        ])}
+      </div>
+      <p className="mt-3 text-center font-mono text-[9px] tracking-[0.25em] text-paper/70">11 DEC 2026</p>
+    </div>
+  );
+}
+
+export default function Landing() {
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5">
+      <Suspense>
+        <SignedInRedirect />
+      </Suspense>
+      <header className="flex h-16 items-center justify-between">
+        <Logo />
+        <Link href="/login" className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-paper-deep">
+          Log in
+        </Link>
+      </header>
+      <section className="grid flex-1 items-center gap-12 py-10 md:grid-cols-[1.2fr_1fr]">
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.25em] text-muted">A photo booth for two</p>
+          <h1 className="mt-4 font-display text-[clamp(2.75rem,9vw,5.5rem)] font-extrabold leading-[0.92] tracking-[-0.03em]">
+            Two places.
+            <br />
+            One strip.
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-6 max-w-md text-lg leading-relaxed text-ink-soft">
+            You take four poses. Later, they take theirs, with yours as a faint guide. Halfway prints you side by side, in black and
+            white, and keeps every strip just for the two of you.
           </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <ButtonLink href="/signup">Start your booth</ButtonLink>
+            <ButtonLink href="/login" variant="secondary">
+              I have an account
+            </ButtonLink>
+          </div>
+          <ol className="mt-12 grid max-w-lg grid-cols-3 gap-4 border-t border-line pt-6 font-mono text-[11px] uppercase leading-relaxed tracking-[0.12em] text-muted">
+            <li>
+              <span className="block font-display text-2xl font-extrabold text-ink">01</span>Pair with a code
+            </li>
+            <li>
+              <span className="block font-display text-2xl font-extrabold text-ink">02</span>Shoot your four
+            </li>
+            <li>
+              <span className="block font-display text-2xl font-extrabold text-ink">03</span>Keep the strip
+            </li>
+          </ol>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <DemoStrip />
+      </section>
+      <footer className="py-6 font-mono text-[11px] uppercase tracking-[0.2em] text-muted">Private by design · only you two can see your photos</footer>
     </div>
   );
 }

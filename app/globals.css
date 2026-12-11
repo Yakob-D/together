@@ -1,26 +1,55 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-paper: #f4efe6;
+  --color-paper-deep: #e9e2d4;
+  --color-ink: #121212;
+  --color-ink-soft: #3a3833;
+  --color-muted: #6f685c;
+  --color-line: #d8d0c0;
+  --color-film: #0d0d0d;
+  --color-danger: #a3261b;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Subtle paper grain, pure CSS. */
+.grain {
+  background-image: radial-gradient(rgba(18, 18, 18, 0.045) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+
+/* Film sprocket edge used on cards and the landing strip. */
+.sprockets {
+  background-image: radial-gradient(circle at center, var(--color-paper) 0 3.5px, transparent 4px);
+  background-size: 14px 16px;
+  background-repeat: repeat-y;
+}
+
+@keyframes flash {
+  from { opacity: 0.95; }
+  to { opacity: 0; }
+}
+.animate-flash { animation: flash 450ms ease-out forwards; }
+
+@keyframes pop {
+  0% { transform: scale(1.35); opacity: 0; }
+  30% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.92); opacity: 0.9; }
+}
+.animate-pop { animation: pop 900ms cubic-bezier(.2,.8,.2,1) forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop, .animate-flash { animation: none; }
 }

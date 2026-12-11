@@ -24,7 +24,7 @@ export function formatCode(code: string): string {
 export type Member = { id: string; name: string };
 export type PairState =
   | { status: "none" }
-  | { status: "waiting"; pairId: string; code: string; expiresAt: number }
+  | { status: "waiting"; pairId: string; code: string; expiresAt: number; hoursLeft: number }
   | { status: "paired"; pairId: string; me: Member; partner: Member };
 
 type PairRow = {
@@ -66,7 +66,7 @@ export function getPairState(userId: string, now = Date.now()): PairState {
     // Expired invite: hand out a fresh code so the screen always has one to share.
     return refreshInvite(userId, row.id, now);
   }
-  return { status: "waiting", pairId: row.id, code: row.invite_code, expiresAt: row.invite_expires_at };
+  return { status: "waiting", pairId: row.id, code: row.invite_code, expiresAt: row.invite_expires_at, hoursLeft: Math.round((row.invite_expires_at - now) / 3600000) };
 }
 
 function refreshInvite(userId: string, pairId: string, now: number): PairState {
@@ -80,7 +80,7 @@ function refreshInvite(userId: string, pairId: string, now: number): PairState {
         pairId,
         userId,
       );
-      return { status: "waiting", pairId, code, expiresAt: now + INVITE_TTL_MS };
+      return { status: "waiting", pairId, code, expiresAt: now + INVITE_TTL_MS, hoursLeft: Math.round(INVITE_TTL_MS / 3600000) };
     } catch (e) {
       if (!String(e).includes("UNIQUE")) throw e;
     }
