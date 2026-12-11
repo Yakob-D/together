@@ -1,0 +1,92 @@
+import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { getMigrations } from "better-auth/db/migration";
+import { appUrl, authSecret, extraOrigins } from "./config";
+import { getDb, migrateApp } from "./db";
+
+function buildOptions(): BetterAuthOptions {
+  return {
+    appName: "Halfway",
+    baseURL: appUrl(),
+    secret: authSecret(),
+    database: getDb(),
+    trustedOrigins: [appUrl(), ...extraOrigins()],
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+    },
+    session: {
+      expiresIn: 60 * 60 * 24 * 30, // 30 days
+      updateAge: 60 * 60 * 24, // refresh daily
+    },
+    rateLimit: {
+      enabled: process.env.DISABLE_RATE_LIMIT !== "1",
+      storage: "database",
+      window: 60,
+      max: 100,
+      customRules: {
+        "/sign-in/email": { window: 60, max: 5 },
+        "/sign-up/email": { window: 60 * 10, max: 5 },
+      },
+    },
+    advanced: {
+      // HttpOnly + SameSite=Lax are Better Auth defaults; Secure is on whenever APP_URL is https.
+      useSecureCookies: appUrl().startsWith("https://"),
+      defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
+      // Always enforce origin/CSRF checks (Better Auth skips them under NODE_ENV=test otherwise).
+      disableOriginCheck: false,
+      disableCSRFCheck: false,
+      ipAddress: {
+        ipAddressHeaders: (process.env.IP_HEADERS || "x-forwarded-for")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      },
+    },
+    telemetry: { enabled: false },
+  } satisfies BetterAuthOptions;
+}
+
+function createAuth() {
+  return betterAuth(buildOptions());
+}
+
+type Auth = ReturnType<typeof createAuth>;
+
+const g = globalThis as unknown as { __halfwayAuth?: Auth; __halfwayReady?: Promise<void>; __halfwayAuthDb?: unknown };
+
+export function getAuth(): Auth {
+  const db = getDb();
+  if (!g.__halfwayAuth || g.__halfwayAuthDb !== db) {
+    g.__halfwayAuth = createAuth();
+    g.__halfwayAuthDb = db;
+    g.__halfwayReady = undefined;
+  }
+  return g.__halfwayAuth;
+}
+
+/** Creates all tables on first use. Safe to call on every request. */
+export function ready(): Promise<void> {
+  getAuth();
+  if (!g.__halfwayReady) {
+    g.__halfwayReady = (async () => {
+      const { runMigrations } = await getMigrations(buildOptions());
+      await runMigrations();
+      migrateApp(getDb());
+      const { sweepOrphanFiles } = await import("./strips");
+      sweepOrphanFiles();
+    })().catch((err) => {
+      g.__halfwayReady = undefined;
+      throw err;
+    });
+  }
+  return g.__halfwayReady;
+}
+
+/** For tests. */
+export function resetAuth(): void {
+  g.__halfwayAuth = undefined;
+  g.__halfwayReady = undefined;
+  g.__halfwayAuthDb = undefined;
+}
