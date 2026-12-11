@@ -1,6 +1,6 @@
 # Halfway: a photo booth for two
 
-Halfway is a private photo booth for two people in different places. You take four poses. Later, your person takes their four, with yours shown faintly over their camera as a guide. Halfway puts you side by side on one black-and-white film strip that only the two of you can see.
+Halfway is a private photo booth for two people in different places. You take a set of poses (two to six, four by default). Later, your person takes the same number, with yours shown faintly over their camera as a guide. Halfway puts you side by side on one black-and-white film strip that only the two of you can see.
 
 Built with Next.js 16 (App Router), Tailwind CSS 4, TypeScript, SQLite and Better Auth. Everything runs as one Node.js app, and all data stays on your own disk.
 
@@ -29,9 +29,9 @@ This makes `alex@example.com` and `sam@example.com` (both with password `halfway
 
 1. **Sign up** with a first name, email and password.
 2. **Pair up.** One person taps *Make an invite code* and sends the 8-character code (valid 48 hours). The other enters it. Each person belongs to exactly one pair.
-3. **Shoot.** Person A opens the booth, takes four poses (3-second countdown, retake any pose) and saves.
-4. **Your turn.** Person B sees the waiting session on their home screen, opens the booth with A's poses as a faint guide (it can be turned off) and takes their four.
-5. **The strip.** When both halves are in, the strip is finished: A on the left, B on the right, four rows, black and white, with the date and an optional note at the bottom. *Download strip* saves it as a JPEG.
+3. **Shoot.** Person A opens the booth, picks how many poses the strip has (2 to 6, 4 is preselected; the choice locks once the first photo is taken), takes them (3-second countdown, retake any pose) and saves.
+4. **Your turn.** Person B sees the waiting session on their home screen, opens the booth with A's poses as a faint guide (it can be turned off) and takes the same number of poses. There's no picker for B: the count is A's choice.
+5. **The strip.** When both halves are in, the strip is finished: A on the left, B on the right, one row per pose, black and white, with the date and an optional note at the bottom. *Download strip* saves it as a JPEG.
 6. **Memories** lists every finished strip. Either person can edit the note or delete a strip (after a confirmation). Deleting removes it for both, permanently, files included.
 
 ## Scripts
@@ -154,7 +154,7 @@ To update: `git pull && npm ci && npm run build && sudo systemctl restart halfwa
 - Every API route and page checks the session, and every query about strips or photos is scoped to the caller's pair. Guessing another pair's IDs returns 404 (IDs are random UUIDs anyway).
 - CSRF: auth endpoints use Better Auth's origin checks. The app's own write endpoints require same-origin `Origin`/`Sec-Fetch-Site` and a custom `x-halfway-csrf` header that other sites cannot send.
 - Rate limits (stored in SQLite, so they survive restarts): log in 5 per minute and sign up 5 per 10 minutes per IP; invite codes 10 tries per 15 minutes per account and 30 per IP; uploads 30 per hour per account.
-- Uploads: exactly four `image/jpeg` files per request, each up to 4 MB, checked by their actual bytes (JPEG markers and a valid frame header) and the whole body capped at 20 MB. Storage names are generated on the server.
+- Uploads: 2 to 6 `image/jpeg` files per request (for B, exactly as many as A took), each up to 4 MB, checked by their actual bytes (JPEG markers and a valid frame header) and the whole body capped at 20 MB. Storage names are generated on the server.
 - Deleting a strip removes the database rows and records the photo files to delete in the same transaction, then removes the files. If removing a file fails, it is retried automatically on the next delete or restart, so nothing is left behind and nothing deleted stays viewable.
 - Security headers: no framing, `nosniff`, same-origin referrer, camera allowed only for this site. Photos are served with `Cache-Control: private, no-store`.
 
