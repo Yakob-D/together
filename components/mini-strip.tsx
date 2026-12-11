@@ -7,14 +7,14 @@ export function MiniStrip({ strip, className = "" }: { strip: StripView; classNa
     <div className={`relative rounded-[5px] bg-film px-4 py-3 ${className}`}>
       <div className="sprockets absolute inset-y-2 left-0.5 w-3 opacity-80" style={{ backgroundSize: "12px 12px" }} />
       <div className="sprockets absolute inset-y-2 right-0.5 w-3 opacity-80" style={{ backgroundSize: "12px 12px" }} />
-      <div className="grid grid-cols-2 gap-1">
+      <div className="grid grid-cols-2 gap-y-1">
         {rows.flatMap((i) =>
           [strip.left.photoIds[i], strip.right.photoIds[i]].map((pid, j) =>
             pid ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={`${i}${j}`} src={`/api/photos/${pid}`} alt="" loading="lazy" className="aspect-square w-full rounded-[1px] bg-ink-soft object-cover grayscale" />
+              <img key={`${i}${j}`} src={`/api/photos/${pid}`} alt="" loading="lazy" className="aspect-square w-full bg-ink-soft object-cover grayscale" />
             ) : (
-              <div key={`${i}${j}`} className="flex aspect-square w-full items-center justify-center rounded-[1px] bg-[#222] font-mono text-[8px] tracking-widest text-paper/40">
+              <div key={`${i}${j}`} className="flex aspect-square w-full items-center justify-center bg-[#222] font-mono text-[8px] tracking-widest text-paper/40">
                 ···
               </div>
             ),

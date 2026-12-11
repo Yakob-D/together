@@ -25,11 +25,15 @@ function DemoStrip() {
         <span>YOU</span>
         <span>THEM</span>
       </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        {tones.flatMap(([a, b], i) => [
-          <div key={`l${i}`} className="aspect-square rounded-[2px]" style={{ background: `radial-gradient(circle at 40% 35%, ${b}, ${a})` }} />,
-          <div key={`r${i}`} className="aspect-square rounded-[2px]" style={{ background: `radial-gradient(circle at 60% 40%, ${b}, ${a})` }} />,
-        ])}
+      <div className="grid gap-y-1.5">
+        {tones.map(([a, b], i) => (
+          // One frame per row: both people in the same shot.
+          <div
+            key={i}
+            className="aspect-[2/1] rounded-[2px]"
+            style={{ background: `radial-gradient(circle at 22% 38%, ${b}, transparent 45%), radial-gradient(circle at 76% 42%, ${b}, transparent 45%), ${a}` }}
+          />
+        ))}
       </div>
       <p className="mt-3 text-center font-mono text-[9px] tracking-[0.25em] text-paper/70">YOU + THEM</p>
     </div>
@@ -54,10 +58,10 @@ export default function Landing() {
           <h1 className="mt-4 font-display text-[clamp(2.75rem,9vw,5.5rem)] font-extrabold leading-[0.92] tracking-[-0.03em]">
             Two places.
             <br />
-            One strip.
+            One booth.
           </h1>
           <p className="mt-6 max-w-md text-lg leading-relaxed text-ink-soft">
-            You take two to six poses. Later, they take theirs, with yours as a faint guide. Halfway prints you side by side, in black and
+            You take two to six poses. Later, they take theirs, with yours as a faint guide. Together prints you in one frame, in black and
             white, and keeps every strip just for the two of you.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">

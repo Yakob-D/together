@@ -16,7 +16,7 @@
 
 ## Design
 
-The name is **Halfway**: two people in two places meet halfway on one strip. The look is a warm off-white paper background (#F4EFE6), near-black ink, bold grotesque headlines, monospace labels, and black film strips with sprocket holes. The only colour is a muted red for destructive actions. The layout is mobile-first (the booth is a single column with a large square viewfinder and a big shutter button) and widens to two columns on larger screens.
+The name is **Together** (renamed from Halfway): two people in two places end up in the same booth, on one strip. Internal names (`halfway.db`, the `x-halfway-csrf` header, the demo password `halfway-demo`) were kept on purpose so existing databases and signed-in sessions survive the rename. The look is a warm off-white paper background (#F4EFE6), near-black ink, bold grotesque headlines, monospace labels, and black film strips with sprocket holes. The only colour is a muted red for destructive actions. The layout is mobile-first (the booth is a single column with a large square viewfinder and a big shutter button) and widens to two columns on larger screens.
 
 ## Assumptions and simplifications
 
@@ -26,6 +26,7 @@ The name is **Halfway**: two people in two places meet halfway on one strip. The
 - **Complete** means both pair members have a photo for every one of the strip's poses. This is checked in the same database transaction that saves B's photos (`isStripComplete` in `lib/strips.ts`), so a strip can't be finished twice or half-finished.
 - **Pose count is per session, chosen by the starter.** A picks 2 to 6 poses in the booth (4 preselected, matching the original design). The server takes the count from the number of photos A uploads and stores it on the strip (`strips.poses`); B must upload exactly that many. The picker locks after the first photo so a half-shot set can't change size. It isn't remembered between sessions: 4 is the default every time, which keeps the first-run experience the same. Six poses at the usual ~100-200 KB each stay far under the 20 MB upload cap, so the cap was left as it is.
 - **Upgrading an existing database** happens on start-up (`upgradeForPoseCount` in `lib/db.ts`): the `poses` column is added with default 4, so old strips keep their shape, and the photos table is rebuilt in one transaction to allow poses 0-5. Running it again does nothing.
+- **Same-booth look.** Each row of the strip is one frame: the two photos touch with no gap and blend over a 44 px seam, both are moved to a shared brightness and contrast (`lib/tone.ts`, contrast change capped at 0.67x-1.5x so flat photos aren't blown out), and one vignette and one film grain cover the whole frame. Rows keep a small gap, like a real booth strip. This is done when the strip is drawn, so stored photos are untouched and older strips get the new look too.
 - **Date on the strip** = the day it was completed, shown as e.g. `11 DEC 2026`.
 - **Invite codes**: 8 characters from an alphabet without look-alikes (no 0/O, 1/I/L), valid 48 hours, single use. Joining someone else's code drops your own unused invite. There is no unpairing.
 - **Authorization returns 404**, not 403, for strips and photos that aren't yours, so IDs can't be probed for existence. Signed-out requests get 401.
